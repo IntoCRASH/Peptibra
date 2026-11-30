@@ -435,6 +435,21 @@ test("los imprimibles envuelven textos variables y limitan filas de factura", as
   assert.match(resilience, /grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\)/);
 });
 
+test("las etiquetas de laboratorio se pueden guardar, reabrir, editar y duplicar", async () => {
+  const [editor, api] = await Promise.all([
+    read("app/office/labels/editor-document.ts"),
+    read("app/api/office/labels/route.ts"),
+  ]);
+  assert.match(editor, /Etiquetas guardadas/);
+  assert.match(editor, /async function savePreset/);
+  assert.match(editor, /function openPreset/);
+  assert.match(editor, /Duplicar/);
+  assert.match(editor, /method:'DELETE'/);
+  assert.match(api, /user\?\.role === "admin"/);
+  assert.match(api, /label_preset:/);
+  assert.match(api, /export async function (GET|POST|DELETE)/);
+});
+
 test("la fase empresarial incorpora auditoría, lotes y canjes reales", async () => {
   const [schema, api, office, css] = await Promise.all([
     read("lib/enterprise-schema.ts"),

@@ -5,10 +5,11 @@ export const editorDocument = String.raw`<!doctype html>
 <html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Peptibra · Plantilla NIIMBOT M2</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f2efeb;color:#211d1c;font:15px/1.5 Arial,sans-serif}main{max-width:1050px;margin:auto;padding:32px 22px}header{border-bottom:1px solid #cfc8c1;margin-bottom:26px;padding-bottom:17px}h1{font-size:36px;letter-spacing:-1.5px;line-height:1.12;margin:6px 0 10px}p{margin:0 0 12px}small{font-size:12px}.layout{display:grid;grid-template-columns:340px 1fr;gap:22px;align-items:start}section{background:#fff;border:1px solid #dcd5cf;border-radius:14px;padding:20px}label{display:grid;gap:3px;font-weight:bold;font-size:13px;margin-bottom:9px}input,select,button{border:1px solid #c7bdb6;border-radius:6px;font:inherit;background:white;color:inherit;padding:7px 9px;width:100%;min-width:0}input[type=file]{font-size:12px}.row,.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}button{cursor:pointer;font-weight:bold}button.primary{background:#211d1c;color:white;border-color:#211d1c}.check{display:flex;align-items:center;gap:7px}.check input{width:auto}.stage{background:#efebe7;padding:18px;border-radius:8px;margin-bottom:12px}canvas{display:block;width:100%;height:auto;background:white;box-shadow:0 4px 12px #38271d20}#finish-note{font-size:13px;color:#544a45;margin:0 0 8px}#status{min-height:2.7em;font-size:13px;margin:12px 0;color:#544a45}#status.warn{color:#a8202b}li+li{margin-top:5px}ol{padding-left:19px;margin-bottom:0}details{margin-top:16px}summary{cursor:pointer;font-weight:bold}@media(max-width:720px){.layout{grid-template-columns:1fr}h1{font-size:30px}}
+*{box-sizing:border-box}body{margin:0;background:#f2efeb;color:#211d1c;font:15px/1.5 Arial,sans-serif}main{max-width:1050px;margin:auto;padding:32px 22px}header{border-bottom:1px solid #cfc8c1;margin-bottom:26px;padding-bottom:17px}h1{font-size:36px;letter-spacing:-1.5px;line-height:1.12;margin:6px 0 10px}p{margin:0 0 12px}small{font-size:12px}.layout{display:grid;grid-template-columns:340px 1fr;gap:22px;align-items:start}section{background:#fff;border:1px solid #dcd5cf;border-radius:14px;padding:20px}label{display:grid;gap:3px;font-weight:bold;font-size:13px;margin-bottom:9px}input,select,button{border:1px solid #c7bdb6;border-radius:6px;font:inherit;background:white;color:inherit;padding:7px 9px;width:100%;min-width:0}input[type=file]{font-size:12px}.row,.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}button{cursor:pointer;font-weight:bold}button.primary{background:#211d1c;color:white;border-color:#211d1c}.check{display:flex;align-items:center;gap:7px}.check input{width:auto}.stage{background:#efebe7;padding:18px;border-radius:8px;margin-bottom:12px}canvas{display:block;width:100%;height:auto;background:white;box-shadow:0 4px 12px #38271d20}#finish-note{font-size:13px;color:#544a45;margin:0 0 8px}#status{min-height:2.7em;font-size:13px;margin:12px 0;color:#544a45}#status.warn{color:#a8202b}li+li{margin-top:5px}ol{padding-left:19px;margin-bottom:0}details{margin-top:16px}summary{cursor:pointer;font-weight:bold}.library{margin-bottom:15px;padding:14px;background:#f8f5f2;border:1px solid #ded6d0;border-radius:10px}.library h2{margin:0 0 8px;font-size:16px}.save-row{display:grid;grid-template-columns:1fr auto;gap:7px}.save-row button{width:auto}.preset-list{display:grid;gap:6px;max-height:190px;margin-top:10px;overflow:auto}.preset{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;align-items:center;padding:7px;background:white;border:1px solid #ded6d0;border-radius:7px}.preset button{width:auto;padding:5px 8px}.preset .open{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.preset .delete{color:#a8202b}.library-status{display:block;min-height:18px;margin-top:6px;color:#685e58}.library-status.warn{color:#a8202b}@media(max-width:720px){.layout{grid-template-columns:1fr}h1{font-size:30px}}
 .back{display:inline-block;color:#8b1828;font-weight:bold;margin:0 0 13px;text-decoration:none}.back:hover{text-decoration:underline}button:disabled{opacity:.45;cursor:default}</style>
 <main><a class="back" href="/office">← Volver a la oficina</a><header><small>PEPTIBRA / ETIQUETAS DE LABORATORIO</small><h1>Plantilla para NIIMBOT M2</h1><p>Acabados para NIIMBOT M2 · Exportación a 300 dpi</p></header>
 <div class="layout"><section aria-label="Campos editables">
+<div class="library"><h2>Etiquetas guardadas</h2><div class="save-row"><input id="presetName" maxlength="100" placeholder="Nombre del producto o etiqueta"><button class="primary" id="savePreset">Guardar</button></div><small class="library-status" id="libraryStatus">Cargando biblioteca…</small><div class="preset-list" id="presetList"></div></div>
 <label>Diseño<select id="design"><option value="a">A · Índice</option><option value="b">B · Ficha</option><option value="c">C · Registro</option><option value="d">D · Banda de lote</option><option value="e">E · Placa de marca</option><option value="f">F · Curva de catálogo</option></select></label>
 <label>Material y ribón<select id="finish"><option value="auto">Sugerido para el diseño</option><option value="whiteBlack">Blanco · negro</option><option value="whiteSplit">Blanco · negro y rojo</option><option value="blackGold">Negro · dorado</option><option value="holoBlack">Plateado holográfico · negro</option><option value="holoSplit">Plateado holográfico · negro y rojo</option></select></label>
 <div class="row"><label>Ancho (mm)<input id="width" type="number" min="20" max="50" step=".1" value="40"></label><label>Alto (mm)<input id="height" type="number" min="9" max="240" step=".1" value="20"></label></div>
@@ -33,6 +34,43 @@ const el = id => document.getElementById(id);
 const value = id => el(id).value.trim();
 const dpi = 300, px = mm => Math.round(mm * dpi / 25.4);
 let qrImage = null, qrMatrix = null, qrError = '', allowed = false;
+let presets = [], activePresetId = '';
+const presetFields = ['design','finish','width','height','split','brand','code','amount','lot','form','use','temp','note1','note2','coaUrl'];
+const presetData = () => Object.fromEntries(presetFields.map(id => [id, value(id)]));
+const libraryMessage = (message, warn=false) => { el('libraryStatus').textContent=message; el('libraryStatus').className='library-status'+(warn?' warn':''); };
+function drawPresets() {
+  el('presetList').innerHTML='';
+  if(!presets.length){libraryMessage('Todavía no hay etiquetas guardadas.');return;}
+  libraryMessage(activePresetId ? 'Editando una etiqueta guardada. Guardar actualizará este registro.' : presets.length+' etiqueta(s) guardada(s).');
+  presets.forEach(preset=>{
+    const row=document.createElement('div'); row.className='preset';
+    const open=document.createElement('button'); open.className='open'; open.textContent=preset.name; open.title='Abrir '+preset.name;
+    open.onclick=()=>openPreset(preset);
+    const copy=document.createElement('button'); copy.textContent='Duplicar'; copy.onclick=()=>{openPreset(preset);activePresetId='';el('presetName').value=preset.name+' · copia';drawPresets();};
+    const remove=document.createElement('button'); remove.className='delete'; remove.textContent='🗑'; remove.title='Eliminar '+preset.name; remove.onclick=()=>removePreset(preset);
+    row.append(open,copy,remove); el('presetList').append(row);
+  });
+}
+function openPreset(preset){
+  activePresetId=preset.id; el('presetName').value=preset.name;
+  presetFields.forEach(id=>{if(preset.data[id]!==undefined)el(id).value=preset.data[id];});
+  qrImage=null; el('qr').value=''; updateQr(); refresh(); drawPresets();
+}
+async function loadPresets(){
+  try{const response=await fetch('/api/office/labels',{cache:'no-store'}),body=await response.json();if(!response.ok)throw new Error(body.error||'No se pudo abrir la biblioteca.');presets=body.presets||[];drawPresets();}
+  catch(error){libraryMessage(error.message||'No se pudo abrir la biblioteca.',true);}
+}
+async function savePreset(){
+  const name=value('presetName');if(!name){libraryMessage('Escribe un nombre para guardar la etiqueta.',true);el('presetName').focus();return;}
+  el('savePreset').disabled=true;libraryMessage('Guardando…');
+  try{const response=await fetch('/api/office/labels',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:activePresetId,name,data:presetData()})}),body=await response.json();if(!response.ok)throw new Error(body.error||'No se pudo guardar.');activePresetId=body.preset.id;const index=presets.findIndex(p=>p.id===activePresetId);if(index>=0)presets[index]=body.preset;else presets.unshift(body.preset);drawPresets();libraryMessage('Etiqueta guardada correctamente.');}
+  catch(error){libraryMessage(error.message||'No se pudo guardar.',true);}finally{el('savePreset').disabled=false;}
+}
+async function removePreset(preset){
+  if(!confirm('¿Eliminar la etiqueta guardada “'+preset.name+'”?'))return;
+  try{const response=await fetch('/api/office/labels?id='+encodeURIComponent(preset.id),{method:'DELETE'}),body=await response.json();if(!response.ok)throw new Error(body.error||'No se pudo eliminar.');presets=presets.filter(p=>p.id!==preset.id);if(activePresetId===preset.id){activePresetId='';el('presetName').value='';}drawPresets();libraryMessage('Etiqueta eliminada.');}
+  catch(error){libraryMessage(error.message||'No se pudo eliminar.',true);}
+}
 const hasQr = () => Boolean(qrMatrix || qrImage);
 function updateQr() {
   qrMatrix = null;
@@ -398,5 +436,7 @@ el('qr').addEventListener('change',()=>{
 });
 el('download').onclick=()=>download(true);
 el('color').onclick=()=>download(false);
+el('savePreset').onclick=savePreset;
 refresh();
+loadPresets();
 </script></html>`;
