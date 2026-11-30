@@ -109,7 +109,10 @@ async function updateQr() {
     const body = await response.json();
     if (request !== qrRequest) return;
     if (!response.ok) throw new Error(body.error || 'No se pudo generar el QR.');
-    const url = new URL(body.path, location.origin).href;
+    const shortLinkOrigin = location.origin === 'https://www.peptibra.com'
+      ? 'https://peptibra.com'
+      : location.origin;
+    const url = new URL(body.path, shortLinkOrigin).href;
     const matrix = qrcode(0, 'M');
     matrix.addData(url, 'Byte');
     matrix.make();
