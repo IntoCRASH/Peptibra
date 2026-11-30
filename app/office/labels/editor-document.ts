@@ -162,7 +162,7 @@ function render(canvas, mono = false, showGuide = false) {
   function type(text,x,y,size,max,ink,weight=700,face='Arial',align='left') {
     if (!text) return;
     let semantic='label';
-    if(text===value('code'))semantic='code';else if(text===value('amount'))semantic='amount';else if(text===value('form'))semantic='form';else if(text===value('use'))semantic='use';else if(text===value('temp'))semantic='temp';else if(text===value('note1'))semantic='note1';else if(text===value('note2'))semantic='note2';else if(String(text).startsWith('LOT'))semantic='lot';else if(text==='COA')semantic='coa';else semantic='brand';
+    if(text===value('code'))semantic='code';else if(text===value('amount'))semantic='amount';else if(text===value('form'))semantic='form';else if(text===value('use'))semantic='use';else if(text===value('temp'))semantic='temp';else if(text===value('note1'))semantic='note1';else if(text===value('note2'))semantic='note2';else if(String(text).startsWith('LOT'))semantic='lot';else semantic='brand';
     const occurrence=textCounts[semantic]||0;textCounts[semantic]=occurrence+1;
     const textId=el('design').value+':'+semantic+':'+occurrence, offset=textOffsets[textId]||{x:0,y:0};
     x+=Number(offset.x)||0;y+=Number(offset.y)||0;
@@ -200,10 +200,8 @@ function render(canvas, mono = false, showGuide = false) {
     type(value('note2'),x+w,y(.935),13,w*.48,accent,700,'Arial','right');
   };
   function drawQr(x, top, size) {
-    if (finish.gold) {
-      ctx.fillStyle=k;
-      ctx.fillRect(Math.round(x),Math.round(top),size,size);
-    }
+    ctx.fillStyle=finish.gold ? k : paper;
+    ctx.fillRect(Math.round(x),Math.round(top),size,size);
     if (qrMatrix) {
       const count=qrMatrix.getModuleCount(), padding=4;
       const pitch=size/(count+2*padding);
@@ -224,12 +222,7 @@ function render(canvas, mono = false, showGuide = false) {
       return;
     }
     if(size<px(8)) issues.add('QR pequeño');
-    if (!finish.gold) {
-      ctx.fillStyle=paper;
-      ctx.fillRect(Math.round(x),Math.round(top),size,size);
-    } else {
-      ctx.globalCompositeOperation='difference';
-    }
+    if (finish.gold) ctx.globalCompositeOperation='difference';
     ctx.imageSmoothingEnabled=false;
     ctx.drawImage(qrImage,Math.round(x),Math.round(top),size,size);
     ctx.globalCompositeOperation='source-over';
@@ -299,7 +292,7 @@ function render(canvas, mono = false, showGuide = false) {
       type(value('use'),L,y(.84),17,left,k);
       return;
     }
-    const qy=y(.48), q=qrSize(Math.min(left*.51,(H-2*edge)*.48),left*.65,qy);
+    const qy=y(.41), q=qrSize(Math.min(left*.51,(H-2*edge)*.48),left*.65,qy);
     const qx=l2-q, meta=qx-L-px(.7);
     type(value('lot') ? 'LOT' : '',L,y(.50),17,meta,k);
     type(value('lot'),L,y(.62),21,meta,k,700,'Consolas');
@@ -308,7 +301,6 @@ function render(canvas, mono = false, showGuide = false) {
       type(use.slice(0,lastSpace),L,y(.80),17,meta,k);
       type(use.slice(lastSpace+1),L,y(.92),17,meta,k);
     } else type(use,L,y(.86),17,meta,k);
-    type('COA',qx+q/2,y(.444),17,q,k,700,'Arial','center');
     drawQr(qx,qy,q);
   }
   if (d === 'a') {
@@ -354,7 +346,7 @@ function render(canvas, mono = false, showGuide = false) {
     notes(R,right,.855,.95,r);
   } else if (d === 'c') {
     lockup();
-    const qy = y(.51), q = hasQr() ? qrSize(Math.min(left*.47,(H-2*edge)*.48),left*.65,qy) : 0;
+    const qy = y(.47), q = hasQr() ? qrSize(Math.min(left*.47,(H-2*edge)*.48),left*.65,qy) : 0;
     const meta = left - (q ? q + px(.8) : 0);
     const cut=unit;
     polygon([[L,y(.19)],[l2,y(.19)],[l2,y(.45)-cut],[l2-cut,y(.45)],[L,y(.45)]],k);
@@ -378,7 +370,7 @@ function render(canvas, mono = false, showGuide = false) {
     polygon([[R,y(.69)],[x2,y(.69)],[x2,base],[R+unit,base],[R,base-unit]],r);
     type(amount,R+right/2,y(.826),34,right-unit*2,paper,900,'Arial','center');
   } else if (['g','h','i','j','k'].includes(d)) {
-    const full=W-2*edge, qy=y(.52);
+    const full=W-2*edge, qy=y(.44);
     const q=hasQr()?qrSize(Math.min(full*.19,(H-2*edge)*.42),full*.32,qy):0;
     const qx=W-edge-q, content=full-(q?q+unit:0);
     if(d==='g') {
@@ -412,9 +404,9 @@ function render(canvas, mono = false, showGuide = false) {
     } else {
       polygon([[edge,y(.02)],[edge+full*.24,y(.02)],[edge+full*.18,y(.98)],[edge,y(.98)]],r);brandLockup(edge+unit,y(.055),full*.19,y(.24)-y(.055),paper);const sx=edge+full*.27, sw=content-full*.27;type(code,sx,y(.27),43,sw,k,900);type(amount,sx,y(.45),25,sw,r,900);completeDetails(sx,sw,k,r);
     }
-    if(q){type('COA',qx+q/2,y(.465),15,q,d==='h'?paper:k,700,'Arial','center');drawQr(qx,qy,q);}
+    if (q) drawQr(qx,qy,q);
   } else {
-    const qy = y(.52), q = hasQr() ? qrSize(Math.min(left*.48,(H-2*edge)*.44),left*.65,qy) : 0;
+    const qy = y(.43), q = hasQr() ? qrSize(Math.min(left*.48,(H-2*edge)*.44),left*.65,qy) : 0;
     const qx = l2-q, meta = q ? qx-L-px(.7) : left;
     const tag = Math.max(4,unit*.8);
     if (d === 'e') {
@@ -433,10 +425,7 @@ function render(canvas, mono = false, showGuide = false) {
       type(legend.slice(0,space),L,y(.80),17,meta,k);
       type(legend.slice(space+1),L,y(.92),17,meta,k);
     } else type(legend,L,y(.86),17,meta,k);
-    if(q) {
-      type('COA',qx+q/2,y(.466),17,q,k,700,'Arial','center');
-      drawQr(qx,qy,q);
-    }
+    if (q) drawQr(qx,qy,q);
     if(d==='d') {
       type(code,R,y(.17),53,right,r,900);
       polygon([[R,y(.35)],[x2,y(.35)],[x2,y(.58)-tag],[x2-tag,y(.58)],[R,y(.58)]],r);
