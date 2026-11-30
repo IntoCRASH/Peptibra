@@ -453,6 +453,9 @@ test("las etiquetas de laboratorio se pueden guardar, reabrir, editar y duplicar
   assert.match(api, /user\?\.role === "admin"/);
   assert.match(api, /label_preset:/);
   assert.match(api, /export async function (GET|POST|DELETE)/);
+  assert.match(editor, /frameCenter=\(frameTop\+frameBottom\)\/2/);
+  assert.match(editor, /type\(amount,cx,y\(\.565\)/);
+  assert.match(editor, /type\(value\('temp'\),cx,y\(\.695\)/);
 });
 
 test("la fase empresarial incorpora auditoría, lotes y canjes reales", async () => {

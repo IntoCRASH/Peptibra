@@ -270,16 +270,19 @@ function render(canvas, mono = false, showGuide = false) {
       line(L,y(.81),left,stroke,k);
       type(value('use'),L,y(.92),18,left,k);
     }
-    line(R,y(.015),right*.50,stroke+2,r);
-    line(R,y(.015),stroke+2,y(.18)-y(.015),r);
-    line(x2-stroke-2,y(.32),stroke+2,y(.50)-y(.32),r);
-    line(R+right*.53,y(.50),right*.47,stroke+2,r);
+    // El marco de la ficha mantiene el compuesto exactamente centrado entre
+    // sus bordes superior e inferior, incluso cuando el nombre es largo.
+    const frameTop=.035, frameBottom=.44, frameCenter=(frameTop+frameBottom)/2;
+    line(R,y(frameTop),right*.50,stroke+2,r);
+    line(R,y(frameTop),stroke+2,y(.17)-y(frameTop),r);
+    line(x2-stroke-2,y(.305),stroke+2,y(frameBottom)-y(.305),r);
+    line(R+right*.50,y(frameBottom),right*.50,stroke+2,r);
     const cx=R+right/2;
-    type(code,cx,y(.235),57,right-(stroke+2)*2,r,900,'Arial','center');
-    type(amount,R,y(.59),27,right,r,900);
-    type(value('temp'),x2,y(.59),22,right*.45,r,700,'Arial','right');
-    line(R,y(.70),right,stroke,r);
-    notes(R,right,.82,.94,r);
+    type(code,cx,y(frameCenter),54,right-2*unit,r,900,'Arial','center');
+    type(amount,cx,y(.565),27,right-2*unit,r,900,'Arial','center');
+    type(value('temp'),cx,y(.695),21,right-2*unit,r,700,'Arial','center');
+    line(R,y(.77),right,stroke,r);
+    notes(R,right,.855,.95,r);
   } else if (d === 'c') {
     lockup();
     const q = hasQr() ? Math.floor(Math.min(left*.47,(H-2*edge)*.48)) : 0;
