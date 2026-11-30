@@ -181,14 +181,19 @@ function render(canvas, mono = false, showGuide = false) {
     }
     if (qrMatrix) {
       const count=qrMatrix.getModuleCount(), padding=4;
-      const pitch=Math.floor(size/(count+2*padding));
+      const pitch=size/(count+2*padding);
       if(pitch<3) issues.add('QR denso: aumenta el tamaño del QR o usa un enlace más corto');
-      if(!pitch) return;
-      const inset=Math.floor((size-count*pitch)/2);
+      if(pitch<1) return;
+      // Snap shared module boundaries so the matrix grows without gaps or antialiasing.
+      const boundaries=Array.from({length:count+1},(_,i)=>Math.round((padding+i)*pitch));
+      const originX=Math.round(x), originY=Math.round(top);
       ctx.fillStyle=finish.gold ? paper : k;
       for(let row=0;row<count;row++) {
         for(let col=0;col<count;col++) {
-          if(qrMatrix.isDark(row,col)) ctx.fillRect(Math.round(x+inset+col*pitch),Math.round(top+inset+row*pitch),pitch,pitch);
+          if(qrMatrix.isDark(row,col)) {
+            ctx.fillRect(originX+boundaries[col],originY+boundaries[row],
+              boundaries[col+1]-boundaries[col],boundaries[row+1]-boundaries[row]);
+          }
         }
       }
       return;
