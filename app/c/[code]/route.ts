@@ -2,7 +2,7 @@ import { cloudDb } from "@/lib/cloudflare/supabase-compat";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  if (!/^(?:[a-f0-9]{10}|[a-f0-9]{16}|[a-f0-9]{64})$/.test(code)) {
+  if (!/^(?:[a-z0-9]{4}|[a-f0-9]{10}|[a-f0-9]{16}|[a-f0-9]{64})$/.test(code)) {
     return new Response("Certificado no encontrado", { status: 404 });
   }
 
@@ -12,7 +12,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
 
   let target: URL;
   try {
-    target = new URL(data.value);
+    const destination = code.length === 4 ? JSON.parse(data.value)?.url : data.value;
+    if (typeof destination !== "string") throw new TypeError("Invalid destination");
+    target = new URL(destination);
   } catch {
     return new Response("Certificado no encontrado", { status: 404 });
   }

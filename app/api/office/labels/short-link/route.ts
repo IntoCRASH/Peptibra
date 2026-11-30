@@ -21,16 +21,19 @@ export async function POST(request: Request) {
   const lot = String(body?.lot ?? "").trim().slice(0, 600);
   const identity = JSON.stringify([product, lot, target.href]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
+  const codeSpace = 36 ** 4;
+  const start = new DataView(digest).getUint32(0) % codeSpace;
   const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-  for (const length of [10, 16, 64]) {
-    const code = hash.slice(0, length);
+  const value = JSON.stringify({ hash, url: target.href });
+  for (let offset = 0; offset < 32; offset++) {
+    const code = ((start + offset) % codeSpace).toString(36).padStart(4, "0");
     const key = `coa_link:${code}`;
     // Existing printed links must keep their destination, including on a hash collision.
-    const inserted = await cloudDb.from("app_settings").insert({ key, value: target.href, updated_at: new Date().toISOString() });
+    const inserted = await cloudDb.from("app_settings").insert({ key, value, updated_at: new Date().toISOString() });
     if (!inserted.error) return Response.json({ path: `/c/${code}` });
     const { data, error } = await cloudDb.from("app_settings").select("value").eq("key", key).maybeSingle();
     if (error || !data) break;
-    if (data.value === target.href) return Response.json({ path: `/c/${code}` });
+    if (data.value === value) return Response.json({ path: `/c/${code}` });
   }
 
   return Response.json({ error: "No se pudo crear el enlace corto. Inténtalo de nuevo." }, { status: 503 });
