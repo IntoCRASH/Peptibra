@@ -12,6 +12,7 @@ export const editorDocument = String.raw`<!doctype html>
 <div class="library"><h2>Etiquetas guardadas</h2><div class="save-row"><input id="presetName" maxlength="100" placeholder="Nombre del producto o etiqueta"><button class="primary" id="savePreset">Guardar</button></div><small class="library-status" id="libraryStatus">Cargando biblioteca…</small><div class="preset-list" id="presetList"></div></div>
 <label>Diseño<select id="design"><option value="a">A · Índice</option><option value="b">B · Ficha</option><option value="c">C · Registro</option><option value="d">D · Banda de lote</option><option value="e">E · Placa de marca</option><option value="f">F · Curva de catálogo</option></select></label>
 <label>Material y ribón<select id="finish"><option value="auto">Sugerido para el diseño</option><option value="whiteBlack">Blanco · negro</option><option value="whiteSplit">Blanco · negro y rojo</option><option value="blackGold">Negro · dorado</option><option value="holoBlack">Plateado holográfico · negro</option><option value="holoSplit">Plateado holográfico · negro y rojo</option></select></label>
+<label>Logo<select id="logo"><option value="peptibra">Peptibra</option><option value="fitavenue">Fit Avenue</option><option value="monthyva">Monthyva</option><option value="mrpeptidos">Mr. Péptidos</option><option value="pepphreak">PepPhreak</option></select></label>
 <div class="row"><label>Ancho (mm)<input id="width" type="number" min="20" max="50" step=".1" value="40"></label><label>Alto (mm)<input id="height" type="number" min="9" max="240" step=".1" value="20"></label></div>
 <label>Centro del ribón desde la izquierda (mm)<input id="split" type="number" step=".1" placeholder="Mitad del ancho"></label>
 <div class="row"><label>Marca<input id="brand" value="Peptibra"></label><label>Referencia<input id="code" value="2xRA"></label></div>
@@ -35,7 +36,7 @@ const value = id => el(id).value.trim();
 const dpi = 300, px = mm => Math.round(mm * dpi / 25.4);
 let qrImage = null, qrMatrix = null, qrError = '', allowed = false;
 let presets = [], activePresetId = '';
-const presetFields = ['design','finish','width','height','split','brand','code','amount','lot','form','use','temp','note1','note2','coaUrl'];
+const presetFields = ['design','finish','width','height','split','logo','brand','code','amount','lot','form','use','temp','note1','note2','coaUrl'];
 const presetData = () => Object.fromEntries(presetFields.map(id => [id, value(id)]));
 const libraryMessage = (message, warn=false) => { el('libraryStatus').textContent=message; el('libraryStatus').className='library-status'+(warn?' warn':''); };
 function drawPresets() {
@@ -72,6 +73,10 @@ async function removePreset(preset){
   catch(error){libraryMessage(error.message||'No se pudo eliminar.',true);}
 }
 const hasQr = () => Boolean(qrMatrix || qrImage);
+const brandNames={peptibra:'Peptibra',fitavenue:'Fit Avenue',monthyva:'Monthyva',mrpeptidos:'Mr. Péptidos',pepphreak:'PepPhreak'};
+const brandImages={monthyva:new Image()};
+brandImages.monthyva.onload=()=>refresh();
+brandImages.monthyva.src='/brand/monthyva-wordmark.png';
 function updateQr() {
   qrMatrix = null;
   qrError = '';
@@ -190,12 +195,29 @@ function render(canvas, mono = false, showGuide = false) {
     ctx.moveTo(12,49);ctx.lineTo(51,35);ctx.lineTo(42,86);ctx.lineTo(0,100);
     ctx.closePath();ctx.fill();ctx.restore();
   }
+  function brandLockup(x,top,width,height,ink) {
+    const choice=value('logo')||'peptibra', label=brandNames[choice]||brand;
+    if(choice==='monthyva'&&brandImages.monthyva.complete&&brandImages.monthyva.naturalWidth){
+      const image=brandImages.monthyva, ratio=image.naturalWidth/image.naturalHeight, h=Math.min(height,width/ratio), w=h*ratio;
+      ctx.save();ctx.globalCompositeOperation=ink===paper?'screen':'source-over';ctx.drawImage(image,Math.round(x),Math.round(top+(height-h)/2),Math.round(w),Math.round(h));ctx.restore();return;
+    }
+    if(choice==='peptibra'){
+      const size=Math.min(height,width*.18);symbol(x,top+(height-size)/2,size,ink);type(label,x+size+unit*.55,top+height/2,25,width-size-unit*.55,ink,900);return;
+    }
+    if(choice==='fitavenue'){
+      line(x,top+height*.18,width*.13,Math.max(2,height*.12),ink);line(x+width*.06,top+height*.42,width*.13,Math.max(2,height*.12),ink);
+      type('FIT AVENUE',x+width*.23,top+height/2,24,width*.77,ink,900,'Arial');return;
+    }
+    if(choice==='mrpeptidos'){
+      const size=Math.min(height*.78,width*.18);ctx.strokeStyle=ink;ctx.lineWidth=Math.max(2,size*.09);ctx.beginPath();ctx.arc(x+size/2,top+height/2,size*.43,0,Math.PI*2);ctx.stroke();type('M',x+size/2,top+height/2,20,size*.7,ink,900,'Arial','center');type('MR. PÉPTIDOS',x+size+unit*.45,top+height/2,22,width-size-unit*.45,ink,900);return;
+    }
+    const size=Math.min(height*.82,width*.16);symbol(x,top+(height-size)/2,size,ink);type('PepPhreak',x+size+unit*.45,top+height/2,24,width-size-unit*.45,ink,900,'Arial');
+  }
   const mark = Math.round(Math.min(31*scale,(H-2*edge)*.15,left*.19));
   const unit = Math.round(Math.min(12*scale,(H-2*edge)*.08,right*.10));
   const x2 = R+right, l2 = L+left;
   function lockup() {
-    symbol(L,y(.01),mark,k);
-    type(brand,L+mark+unit*.65,y(.083),25,left-mark-unit*.65,k,900);
+    brandLockup(L,y(.01),left,y(.155)-y(.01),k);
   }
   function coaDetails() {
     const q=Math.floor(Math.min(left*.51,(H-2*edge)*.48));
@@ -236,10 +258,8 @@ function render(canvas, mono = false, showGuide = false) {
   } else if (d === 'b') {
     const panel=y(hasQr() ? .25 : .43), top=y(.015), tag=Math.max(4,unit*.75);
     polygon([[L,top],[l2-tag,top],[l2,top+tag],[l2,panel],[L,panel]],k);
-    const m=Math.min(left*.25,(panel-top)*.57);
     const mX = L+unit;
-    symbol(mX,top+(panel-top-m)/2,m,paper);
-    type(brand,mX+m+unit*.75,y(hasQr() ? .13 : .22),24,left-m-2.45*unit,paper,900);
+    brandLockup(mX,top+unit*.25,left-2*unit,panel-top-unit*.5,paper);
     if (hasQr()) {
       type(value('form'),L,y(.32),19,left,k);
       line(L,y(.385),left,2,k);
@@ -292,9 +312,7 @@ function render(canvas, mono = false, showGuide = false) {
     const tag = Math.max(4,unit*.8);
     if (d === 'e') {
       polygon([[L,y(.015)],[l2-tag,y(.015)],[l2,y(.015)+tag],[l2,y(.24)],[L,y(.24)]],k);
-      const logo = Math.round(mark*.85);
-      symbol(L+tag,y(.05),logo,paper);
-      type(brand,L+logo+2*tag,y(.118),24,left-logo-3*tag,paper,900);
+      brandLockup(L+tag,y(.035),left-2*tag,y(.215)-y(.035),paper);
     } else {
       lockup();
       line(L,y(.20),left,stroke,k);
@@ -426,6 +444,7 @@ el('coaUrl').addEventListener('input',()=>{
   refresh();
 });
 document.querySelectorAll('input:not([type=file]):not(#coaUrl),select').forEach(input=>input.addEventListener('input',refresh));
+el('logo').addEventListener('change',()=>{el('brand').value=brandNames[value('logo')]||el('brand').value;refresh();});
 el('qr').addEventListener('change',()=>{
   const file=el('qr').files[0]; qrImage=null;
   if(!file){refresh();return;}

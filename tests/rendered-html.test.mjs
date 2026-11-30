@@ -444,6 +444,11 @@ test("las etiquetas de laboratorio se pueden guardar, reabrir, editar y duplicar
   assert.match(editor, /async function savePreset/);
   assert.match(editor, /function openPreset/);
   assert.match(editor, /Duplicar/);
+  assert.match(editor, /Fit Avenue/);
+  assert.match(editor, /Monthyva/);
+  assert.match(editor, /Mr\. Péptidos/);
+  assert.match(editor, /PepPhreak/);
+  assert.match(editor, /brandLockup/);
   assert.match(editor, /method:'DELETE'/);
   assert.match(api, /user\?\.role === "admin"/);
   assert.match(api, /label_preset:/);

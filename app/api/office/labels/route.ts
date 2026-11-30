@@ -2,7 +2,7 @@ import { getAuthorizedUser } from "@/app/chatgpt-auth";
 import { cloudDb } from "@/lib/cloudflare/supabase-compat";
 
 const PREFIX = "label_preset:";
-const fields = ["design", "finish", "width", "height", "split", "brand", "code", "amount", "lot", "form", "use", "temp", "note1", "note2", "coaUrl"] as const;
+const fields = ["design", "finish", "width", "height", "split", "logo", "brand", "code", "amount", "lot", "form", "use", "temp", "note1", "note2", "coaUrl"] as const;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 const admin = async () => {
