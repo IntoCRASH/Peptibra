@@ -409,6 +409,13 @@ export default function MobileOffice({
                 tone="amber"
                 action={() => setModal("Movimiento de caja")}
               />
+              <FlowAction
+                icon="▧"
+                title="Etiquetas de laboratorio"
+                hint="Diseñar y descargar para NIIMBOT"
+                tone="rose"
+                action={() => { window.location.href = "/office/labels"; }}
+              />
             </>
           ) : (
             <>

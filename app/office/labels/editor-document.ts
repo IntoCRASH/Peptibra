@@ -1,0 +1,402 @@
+import { qrGeneratorSource } from "./qr-generator-source";
+
+// Standalone editor, served exclusively by the authenticated route.
+export const editorDocument = String.raw`<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Peptibra · Plantilla NIIMBOT M2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2efeb;color:#211d1c;font:15px/1.5 Arial,sans-serif}main{max-width:1050px;margin:auto;padding:32px 22px}header{border-bottom:1px solid #cfc8c1;margin-bottom:26px;padding-bottom:17px}h1{font-size:36px;letter-spacing:-1.5px;line-height:1.12;margin:6px 0 10px}p{margin:0 0 12px}small{font-size:12px}.layout{display:grid;grid-template-columns:340px 1fr;gap:22px;align-items:start}section{background:#fff;border:1px solid #dcd5cf;border-radius:14px;padding:20px}label{display:grid;gap:3px;font-weight:bold;font-size:13px;margin-bottom:9px}input,select,button{border:1px solid #c7bdb6;border-radius:6px;font:inherit;background:white;color:inherit;padding:7px 9px;width:100%;min-width:0}input[type=file]{font-size:12px}.row,.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}button{cursor:pointer;font-weight:bold}button.primary{background:#211d1c;color:white;border-color:#211d1c}.check{display:flex;align-items:center;gap:7px}.check input{width:auto}.stage{background:#efebe7;padding:18px;border-radius:8px;margin-bottom:12px}canvas{display:block;width:100%;height:auto;background:white;box-shadow:0 4px 12px #38271d20}#finish-note{font-size:13px;color:#544a45;margin:0 0 8px}#status{min-height:2.7em;font-size:13px;margin:12px 0;color:#544a45}#status.warn{color:#a8202b}li+li{margin-top:5px}ol{padding-left:19px;margin-bottom:0}details{margin-top:16px}summary{cursor:pointer;font-weight:bold}@media(max-width:720px){.layout{grid-template-columns:1fr}h1{font-size:30px}}
+.back{display:inline-block;color:#8b1828;font-weight:bold;margin:0 0 13px;text-decoration:none}.back:hover{text-decoration:underline}button:disabled{opacity:.45;cursor:default}</style>
+<main><a class="back" href="/office">← Volver a la oficina</a><header><small>PEPTIBRA / ETIQUETAS DE LABORATORIO</small><h1>Plantilla para NIIMBOT M2</h1><p>Acabados para NIIMBOT M2 · Exportación a 300 dpi</p></header>
+<div class="layout"><section aria-label="Campos editables">
+<label>Diseño<select id="design"><option value="a">A · Índice</option><option value="b">B · Ficha</option><option value="c">C · Registro</option><option value="d">D · Banda de lote</option><option value="e">E · Placa de marca</option><option value="f">F · Curva de catálogo</option></select></label>
+<label>Material y ribón<select id="finish"><option value="auto">Sugerido para el diseño</option><option value="whiteBlack">Blanco · negro</option><option value="whiteSplit">Blanco · negro y rojo</option><option value="blackGold">Negro · dorado</option><option value="holoBlack">Plateado holográfico · negro</option><option value="holoSplit">Plateado holográfico · negro y rojo</option></select></label>
+<div class="row"><label>Ancho (mm)<input id="width" type="number" min="20" max="50" step=".1" value="40"></label><label>Alto (mm)<input id="height" type="number" min="9" max="240" step=".1" value="20"></label></div>
+<label>Centro del ribón desde la izquierda (mm)<input id="split" type="number" step=".1" placeholder="Mitad del ancho"></label>
+<div class="row"><label>Marca<input id="brand" value="Peptibra"></label><label>Referencia<input id="code" value="2xRA"></label></div>
+<div class="row"><label>Cantidad<input id="amount" value="10 mg"></label><label>Lote<input id="lot" value="082126"></label></div>
+<label>Presentación<input id="form" value="Lyophilized powder"></label>
+<label>Leyenda de uso<input id="use" value="Research only"></label>
+<div class="row"><label>Temperatura<input id="temp" value="2–8 °C"></label><label>Nota 1<input id="note1" value="Do not freeze"></label></div>
+<label>Nota 2<input id="note2" value="Protect from light"></label>
+<label>Enlace del COA<input id="coaUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://…" aria-describedby="coa-help"></label>
+<small id="coa-help">Pega el enlace para generar el QR. Si ya tienes el código, puedes cargarlo como PNG.</small>
+<details><summary>Cargar QR existente</summary><label>PNG cuadrado con margen blanco<input id="qr" type="file" accept="image/png"></label></details>
+</section><section aria-label="Vista previa y exportación"><div class="stage"><canvas id="preview" aria-label="Vista previa de la etiqueta"></canvas></div>
+<p id="finish-note"></p><p id="status" role="status"></p>
+<div class="actions"><button class="primary" id="download">Descargar PNG de impresión</button><button id="color">Guardar vista previa</button></div>
+<details open><summary>Cómo hacer la primera prueba</summary><ol><li>Mide el adhesivo y configura esas dimensiones en la plantilla y en NIIMBOT. La muestra empieza en 40 × 20 mm por la proporción de tus referencias.</li><li>Importa el PNG de impresión como imagen y colócalo centrado, al tamaño del lienzo. Usa el modo blanco y negro o de umbral si tu app lo ofrece.</li><li>Imprime una unidad para comprobar la orientación, la transición del ribón y la lectura de los textos. Si la transición está desplazada, mide su posición desde la izquierda y actualiza ese campo. Si usas QR, escanéalo en la etiqueta aplicada.</li></ol></details>
+</section></div></main>
+<script>${qrGeneratorSource}</script>
+<script>
+const el = id => document.getElementById(id);
+const value = id => el(id).value.trim();
+const dpi = 300, px = mm => Math.round(mm * dpi / 25.4);
+let qrImage = null, qrMatrix = null, qrError = '', allowed = false;
+const hasQr = () => Boolean(qrMatrix || qrImage);
+function updateQr() {
+  qrMatrix = null;
+  qrError = '';
+  const link = value('coaUrl');
+  if (!link) return;
+  let url;
+  try { url = new URL(link); } catch { qrError = 'Pega un enlace completo que empiece por https:// o http://.'; return; }
+  if (!/^https?:\/\//i.test(link) || !['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) {
+    qrError = 'Usa un enlace web del COA sin credenciales.';
+    return;
+  }
+  try {
+    const matrix = qrcode(0, 'M');
+    matrix.addData(url.href, 'Byte');
+    matrix.make();
+    qrMatrix = matrix;
+  } catch {
+    qrError = 'El enlace es demasiado largo para el QR. Usa el enlace directo más corto del COA.';
+  }
+}
+const names = {a:'indice', b:'ficha', c:'registro', d:'banda', e:'placa', f:'curva'};
+const suggested = {a:'whiteSplit',b:'whiteBlack',c:'holoBlack',d:'whiteBlack',e:'blackGold',f:'holoSplit'};
+const finishes = {
+  whiteBlack: {label:'Blanco con ribón negro'},
+  whiteSplit: {label:'Blanco con ribón negro a la izquierda y rojo a la derecha',split:true},
+  blackGold: {label:'Negro con ribón dorado',gold:true},
+  holoBlack: {label:'Plateado holográfico con ribón negro',holo:true},
+  holoSplit: {label:'Plateado holográfico con ribón negro a la izquierda y rojo a la derecha',holo:true,split:true}
+};
+const finishKey = () => value('finish')==='auto' ? suggested[value('design')] : value('finish');
+function render(canvas, mono = false, showGuide = false) {
+  const width = Number(value('width')), height = Number(value('height'));
+  const split = finishes[finishKey()].split && value('split') ? Number(value('split')) : width / 2;
+  if (!el('width').checkValidity() || !el('height').checkValidity() || width < 20 || height < 9 || split < 8 || split > width - 8) {
+    return {error:'Revisa las medidas. Deja al menos 8 mm a cada lado del centro del ribón.'};
+  }
+  canvas.width = px(width); canvas.height = px(height);
+  const ctx = canvas.getContext('2d', {willReadFrequently:true});
+  const finish = finishes[finishKey()];
+  const W = canvas.width, H = canvas.height, mid = px(split);
+  const edge = px(1.25), gap = px(1.1), L = edge, R = mid + gap;
+  const left = mid - gap - L, right = W - edge - R;
+  const k = '#171615', r = '#ad172a', paper = '#ffffff';
+  const scale = Math.min(W / 472, H / 236, 1.45);
+  const issues = new Set();
+  ctx.fillStyle = paper; ctx.fillRect(0,0,W,H);
+  function line(x,y,w,h,ink) {
+    ctx.fillStyle = ink;
+    ctx.fillRect(Math.round(x),Math.round(y),Math.max(2,Math.round(w)),Math.max(2,Math.round(h)));
+  }
+  function type(text,x,y,size,max,ink,weight=700,face='Arial',align='left') {
+    if (!text) return;
+    const font = n => weight+' '+n+'px '+face;
+    let s = Math.max(13,Math.round(size*scale));
+    ctx.font = font(s);
+    while (s > 13 && ctx.measureText(text).width > max) ctx.font = font(--s);
+    if (ctx.measureText(text).width > max) { issues.add(text); return; }
+    ctx.fillStyle = ink; ctx.textAlign = align; ctx.textBaseline = 'middle';
+    ctx.fillText(text,Math.round(x),Math.round(y));
+    if (s < 17) issues.add(text);
+  }
+  const y = ratio => edge + (H-2*edge)*ratio;
+  const d = el('design').value;
+  const lot = value('lot') ? 'LOT ' + value('lot') : '';
+  const code = value('code'), brand = value('brand'), amount = value('amount');
+  const stroke = Math.max(2,Math.round(3*scale));
+  const notes = (x,w,first,second,ink) => {
+    type(value('note1'),x,y(first),17,w,ink);
+    type(value('note2'),x,y(second),17,w,ink);
+  };
+  function drawQr(x, top, size) {
+    if (finish.gold) {
+      ctx.fillStyle=k;
+      ctx.fillRect(Math.round(x),Math.round(top),size,size);
+    }
+    if (qrMatrix) {
+      const count=qrMatrix.getModuleCount(), padding=4;
+      const pitch=Math.floor(size/(count+2*padding));
+      if(pitch<3) issues.add('QR denso: usa un enlace más corto o una etiqueta más grande');
+      if(!pitch) return;
+      const inset=Math.floor((size-count*pitch)/2);
+      ctx.fillStyle=finish.gold ? paper : k;
+      for(let row=0;row<count;row++) {
+        for(let col=0;col<count;col++) {
+          if(qrMatrix.isDark(row,col)) ctx.fillRect(Math.round(x+inset+col*pitch),Math.round(top+inset+row*pitch),pitch,pitch);
+        }
+      }
+      return;
+    }
+    if(size<px(8)) issues.add('QR pequeño');
+    if (!finish.gold) {
+      ctx.fillStyle=paper;
+      ctx.fillRect(Math.round(x),Math.round(top),size,size);
+    } else {
+      ctx.globalCompositeOperation='difference';
+    }
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(qrImage,Math.round(x),Math.round(top),size,size);
+    ctx.globalCompositeOperation='source-over';
+  }
+  function polygon(points,ink) {
+    ctx.beginPath();
+    points.forEach(([x,y],i)=>i ? ctx.lineTo(Math.round(x),Math.round(y)) : ctx.moveTo(Math.round(x),Math.round(y)));
+    ctx.closePath();
+    ctx.fillStyle=ink;ctx.fill();
+  }
+  function symbol(x,top,size,ink) {
+    ctx.save();ctx.translate(Math.round(x),Math.round(top));ctx.scale(size/100,size/100);
+    ctx.fillStyle=ink;
+    ctx.beginPath();
+    ctx.moveTo(19,0);ctx.lineTo(80,0);
+    ctx.bezierCurveTo(105,0,110,39,83,51);
+    ctx.lineTo(56,59);ctx.lineTo(66,20);ctx.lineTo(8,42);
+    ctx.closePath();ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(12,49);ctx.lineTo(51,35);ctx.lineTo(42,86);ctx.lineTo(0,100);
+    ctx.closePath();ctx.fill();ctx.restore();
+  }
+  const mark = Math.round(Math.min(31*scale,(H-2*edge)*.15,left*.19));
+  const unit = Math.round(Math.min(12*scale,(H-2*edge)*.08,right*.10));
+  const x2 = R+right, l2 = L+left;
+  function lockup() {
+    symbol(L,y(.01),mark,k);
+    type(brand,L+mark+unit*.65,y(.083),25,left-mark-unit*.65,k,900);
+  }
+  function coaDetails() {
+    const q=Math.floor(Math.min(left*.51,(H-2*edge)*.48));
+    const qx=l2-q, qy=y(.48), meta=qx-L-px(.7);
+    type(value('lot') ? 'LOT' : '',L,y(.50),17,meta,k);
+    type(value('lot'),L,y(.62),21,meta,k,700,'Consolas');
+    const use=value('use'), lastSpace=use.lastIndexOf(' ');
+    if(lastSpace>0 && use.length>10) {
+      type(use.slice(0,lastSpace),L,y(.80),17,meta,k);
+      type(use.slice(lastSpace+1),L,y(.92),17,meta,k);
+    } else type(use,L,y(.86),17,meta,k);
+    type('COA',qx+q/2,y(.444),17,q,k,700,'Arial','center');
+    if(hasQr()) {
+      drawQr(qx,qy,q);
+    } else if(showGuide) {
+      const a=Math.max(4,Math.floor(q/6)), b=2, guide='#a6a09a';
+      for(const x of [qx,qx+q-b]) {
+        line(x,qy,b,a,guide); line(x,qy+q-a,b,a,guide);
+      }
+      for(const top of [qy,qy+q-b]) {
+        line(qx,top,a,b,guide); line(qx+q-a,top,a,b,guide);
+      }
+    }
+  }
+  if (d === 'a') {
+    lockup();
+    line(L,y(.20),left,stroke,k);
+    type(value('form'),L,y(.30),19,left,k);
+    line(L,y(.385),left,2,k);
+    coaDetails();
+    const cut=unit*1.45, top=y(.015), base=y(.57), inset=unit;
+    polygon([[R+cut,top],[x2,top],[x2,base-cut],[x2-cut,base],[R,base],[R,top+cut]],r);
+    type(code,R+right/2,y(.235),55,right-2*inset,paper,900,'Arial','center');
+    line(R+inset,y(.40),right-2*inset,stroke,paper);
+    type(amount,R+right/2,y(.486),24,right-2*inset,paper,700,'Arial','center');
+    type(value('temp'),R,y(.685),25,right,r,900);
+    notes(R,right,.83,.94,r);
+  } else if (d === 'b') {
+    const panel=y(hasQr() ? .25 : .43), top=y(.015), tag=Math.max(4,unit*.75);
+    polygon([[L,top],[l2-tag,top],[l2,top+tag],[l2,panel],[L,panel]],k);
+    const m=Math.min(left*.25,(panel-top)*.57);
+    const mX = L+unit;
+    symbol(mX,top+(panel-top-m)/2,m,paper);
+    type(brand,mX+m+unit*.75,y(hasQr() ? .13 : .22),24,left-m-2.45*unit,paper,900);
+    if (hasQr()) {
+      type(value('form'),L,y(.32),19,left,k);
+      line(L,y(.385),left,2,k);
+      coaDetails();
+    } else {
+      type(value('form'),L,y(.54),19,left,k);
+      type(lot,L,y(.717),23,left,k,700,'Consolas');
+      line(L,y(.81),left,stroke,k);
+      type(value('use'),L,y(.92),18,left,k);
+    }
+    line(R,y(.015),right*.50,stroke+2,r);
+    line(R,y(.015),stroke+2,y(.18)-y(.015),r);
+    line(x2-stroke-2,y(.32),stroke+2,y(.50)-y(.32),r);
+    line(R+right*.53,y(.50),right*.47,stroke+2,r);
+    const cx=R+right/2;
+    type(code,cx,y(.235),57,right-(stroke+2)*2,r,900,'Arial','center');
+    type(amount,R,y(.59),27,right,r,900);
+    type(value('temp'),x2,y(.59),22,right*.45,r,700,'Arial','right');
+    line(R,y(.70),right,stroke,r);
+    notes(R,right,.82,.94,r);
+  } else if (d === 'c') {
+    lockup();
+    const q = hasQr() ? Math.floor(Math.min(left*.47,(H-2*edge)*.48)) : 0;
+    const meta = left - (q ? q + px(.8) : 0);
+    const cut=unit;
+    polygon([[L,y(.19)],[l2,y(.19)],[l2,y(.45)-cut],[l2-cut,y(.45)],[L,y(.45)]],k);
+    type(code,L+unit*.8,y(.315),40,left-unit*1.6,paper,900);
+    type(lot,L,y(.59),20,meta,k,700,'Consolas');
+    const form=value('form'), separator=form.lastIndexOf(' ');
+    if(q && separator>0) {
+      type(form.slice(0,separator),L,y(.72),17,meta,k);
+      type(form.slice(separator+1),L,y(.82),17,meta,k);
+    } else type(form,L,y(.75),17,meta,k);
+    type(value('use'),L,y(.92),17,meta,k);
+    if (q) drawQr(l2-q,y(.51),q);
+    const rail=stroke+2, x=R+unit+rail, w=x2-x, bottom=y(.60);
+    line(R,y(.015),right,rail,r);
+    line(R,y(.015),rail,bottom-y(.015),r);
+    line(R,bottom,right,rail,r);
+    for (const tick of [.15,.30,.45]) line(R,y(tick),unit*.68,stroke,r);
+    type(value('temp'),x,y(.18),36,w,r,900);
+    notes(x,w,.37,.50,r);
+    const base=y(.97);
+    polygon([[R,y(.69)],[x2,y(.69)],[x2,base],[R+unit,base],[R,base-unit]],r);
+    type(amount,R+right/2,y(.826),34,right-unit*2,paper,900,'Arial','center');
+  }
+  else {
+    const q = Math.floor(Math.min(left*.48,(H-2*edge)*.44));
+    const qx = l2-q, qy = y(.52), meta = qx-L-px(.7);
+    const tag = Math.max(4,unit*.8);
+    if (d === 'e') {
+      polygon([[L,y(.015)],[l2-tag,y(.015)],[l2,y(.015)+tag],[l2,y(.24)],[L,y(.24)]],k);
+      const logo = Math.round(mark*.85);
+      symbol(L+tag,y(.05),logo,paper);
+      type(brand,L+logo+2*tag,y(.118),24,left-logo-3*tag,paper,900);
+    } else {
+      lockup();
+      line(L,y(.20),left,stroke,k);
+    }
+    type(value('form'),L,y(.32),19,left,k);
+    line(L,y(.406),left,2,k);
+    type(value('lot') ? 'LOT' : '',L,y(.53),17,meta,k);
+    type(value('lot'),L,y(.65),20,meta,k,700,'Consolas');
+    const legend=value('use'), space=legend.lastIndexOf(' ');
+    if(space>0 && legend.length>10) {
+      type(legend.slice(0,space),L,y(.80),17,meta,k);
+      type(legend.slice(space+1),L,y(.92),17,meta,k);
+    } else type(legend,L,y(.86),17,meta,k);
+    type('COA',qx+q/2,y(.466),17,q,k,700,'Arial','center');
+    if(hasQr()) {
+      drawQr(qx,qy,q);
+    } else if(showGuide) {
+      ctx.strokeStyle='#a6a09a';
+      ctx.lineWidth=2;
+      ctx.setLineDash([4,4]);
+      ctx.strokeRect(qx+1,qy+1,q-2,q-2);
+      ctx.setLineDash([]);
+    }
+    if(d==='d') {
+      type(code,R,y(.17),53,right,r,900);
+      polygon([[R,y(.35)],[x2,y(.35)],[x2,y(.58)-tag],[x2-tag,y(.58)],[R,y(.58)]],r);
+      type(amount,R+tag,y(.462),29,right-2*tag,paper,900);
+      type(value('temp'),R,y(.68),23,right,r,900);
+      notes(R,right,.82,.94,r);
+    } else if(d==='e') {
+      const cx=R+right/2;
+      line(R,y(.022),right,stroke,r);
+      type(code,cx,y(.22),51,right,r,900,'Arial','center');
+      line(R,y(.39),right,stroke,r);
+      type(amount,R,y(.52),27,right*.52,r,900);
+      type(value('temp'),x2,y(.52),22,right*.43,r,700,'Arial','right');
+      line(R,y(.65),right,stroke,r);
+      notes(R,right,.78,.92,r);
+    } else {
+      const top=y(.015), bottom=y(.59), radius=Math.min(right*.25,(bottom-top)*.43);
+      ctx.beginPath();
+      ctx.moveTo(R,top);ctx.lineTo(x2,top);ctx.lineTo(x2,bottom-radius);
+      ctx.quadraticCurveTo(x2,bottom,x2-radius,bottom);
+      ctx.lineTo(R,bottom);ctx.closePath();ctx.fillStyle=r;ctx.fill();
+      type(code,R+tag,y(.215),50,right-2*tag,paper,900);
+      type(amount,R+tag,y(.446),27,right-2*tag,paper,900);
+      type(value('temp'),R,y(.685),23,right,r,900);
+      notes(R,right,.82,.94,r);
+    }
+  }
+  const frame=ctx.getImageData(0,0,W,H);
+  const data=frame.data;
+  for(let y=0;y<H;y++) {
+    for(let x=0;x<W;x++) {
+      const i=4*(y*W+x), red=data[i], green=data[i+1], blue=data[i+2];
+      const light=.2126*red+.7152*green+.0722*blue;
+      if(mono) {
+        const tone=light<180 ? 0 : 255;
+        data[i]=data[i+1]=data[i+2]=tone;
+        continue;
+      }
+      const isRed=red-green>9;
+      const inkLevel=isRed ? 46 : 22;
+      const coverage=Math.max(0,Math.min(1,(255-green)/(255-inkLevel)));
+      const u=x/W, v=y/H;
+      let base=[255,255,255], ink=[23,22,21];
+      if(finish.holo) {
+        const phase=(u*1.65+v*.72)*Math.PI*2, shine=11*Math.sin((u-v*.42)*Math.PI*4);
+        base=[227+shine+18*Math.sin(phase),227+shine+18*Math.sin(phase+2.094),229+shine+18*Math.sin(phase+4.189)];
+      }
+      if(finish.gold) {
+        base=[20,20,21];
+        const sheen=13*Math.cos((u-v*.28)*Math.PI*3);
+        ink=[220+sheen,179+sheen,101+sheen];
+      } else if(finish.split && x>=mid) ink=[173,23,42];
+      for(let c=0;c<3;c++) data[i+c]=base[c]+(ink[c]-base[c])*coverage;
+    }
+  }
+  ctx.putImageData(frame,0,0);
+  return {W,H,issues};
+}
+function refresh() {
+  const result=render(el('preview'),false,true);
+  allowed=!result.error;
+  el('preview').hidden=!allowed;
+  const status=el('status');
+  status.className=result.error || result.issues?.size ? 'warn' : '';
+  const finish=finishes[finishKey()];
+  el('split').disabled=!finish.split;
+  el('finish-note').textContent=finish.label+
+    (finish.gold && hasQr() ? ' · El QR usa un fondo dorado y módulos negros. Comprueba la lectura en el vial.' : '')+
+    (finish.holo ? ' · Simulación del reflejo. Si usas QR, comprueba su lectura sobre el material.' : '');
+  const info=allowed ? result.W+' × '+result.H+' px · '+value('width')+' × '+value('height')+' mm' : result.error;
+  status.textContent=info + (result.issues?.size ? ' · Revisa en la vista previa los campos largos o pequeños: '+[...result.issues].join(', ')+'.' : '');
+  if (qrError) { status.className='warn'; status.textContent+=' · '+qrError; }
+  el('download').disabled=el('color').disabled=!allowed || Boolean(qrError);
+}
+function addDensity(bytes) {
+  const block=new Uint8Array(21), dv=new DataView(block.buffer);
+  dv.setUint32(0,9); block.set([112,72,89,115],4);
+  dv.setUint32(8,11811); dv.setUint32(12,11811); block[16]=1;
+  let crc=0xffffffff;
+  for(let i=4;i<17;i++){crc^=block[i]; for(let j=0;j<8;j++) crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+  dv.setUint32(17,(crc^0xffffffff)>>>0);
+  const chunks=[bytes.slice(0,33),block];
+  for(let p=33;p+12<=bytes.length;) {
+    const end=p+12+new DataView(bytes.buffer,bytes.byteOffset+p,4).getUint32(0);
+    if(String.fromCharCode(...bytes.slice(p+4,p+8))!=='pHYs') chunks.push(bytes.slice(p,end));
+    p=end;
+  }
+  return new Blob(chunks,{type:'image/png'});
+}
+function exportPng(mono) {
+  const canvas=document.createElement('canvas');
+  render(canvas,mono);
+  return new Promise(resolve=>canvas.toBlob(async blob=>resolve(addDensity(new Uint8Array(await blob.arrayBuffer())))));
+}
+async function download(mono) {
+  if (!allowed || qrError) return;
+  const result=render(el('preview'),false,true);
+  if (result.issues.size && !confirm('Algunos campos requieren revisión. ¿Descargar la vista actual?')) return;
+  const url=URL.createObjectURL(await exportPng(mono));
+  const link=document.createElement('a'); link.href=url;
+  link.download='Peptibra-'+names[value('design')]+'-'+value('width')+'x'+value('height')+'-'+finishKey()+(mono?'-impresion':'-vista')+'.png';
+  link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+el('coaUrl').addEventListener('input',()=>{
+  updateQr();
+  refresh();
+});
+document.querySelectorAll('input:not([type=file]):not(#coaUrl),select').forEach(input=>input.addEventListener('input',refresh));
+el('qr').addEventListener('change',()=>{
+  const file=el('qr').files[0]; qrImage=null;
+  if(!file){refresh();return;}
+  const uri=URL.createObjectURL(file), img=new Image();
+  img.onload=()=>{URL.revokeObjectURL(uri); if(img.width!==img.height){el('qr').value='';refresh();el('status').textContent+=' · Usa un QR cuadrado.';return;}el('coaUrl').value='';updateQr();qrImage=img;refresh();};
+  img.onerror=()=>{URL.revokeObjectURL(uri);refresh();el('status').textContent+=' · No se pudo abrir el PNG.';};
+  img.src=uri;
+});
+el('download').onclick=()=>download(true);
+el('color').onclick=()=>download(false);
+refresh();
+</script></html>`;
