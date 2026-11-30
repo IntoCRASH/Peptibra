@@ -564,3 +564,10 @@ test("la portada pública muestra un contador persistente de visitas", async () 
   assert.match(route, /30 \* 60/);
   assert.match(route, /ON CONFLICT\(key\) DO UPDATE/);
 });
+
+test("Windows permite exportar PNG desde el editor WebView2", async () => {
+  const launcher = await read("windows/launcher.py");
+  const labels = await read("app/office/labels/editor-document.ts");
+  assert.match(launcher, /webview\.settings\["ALLOW_DOWNLOADS"\] = True/);
+  assert.match(labels, /link\.download='Peptibra-'/);
+});
