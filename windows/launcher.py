@@ -14,7 +14,7 @@ from PIL import Image, ImageTk
 import webview
 
 
-APP_VERSION = "3.1.0"
+APP_VERSION = "3.1.1"
 OFFICE_URL = "https://www.peptibra.com/office"
 SOURCE_DIR = os.path.dirname(os.path.abspath(__file__))
 RESOURCE_DIR = getattr(sys, "_MEIPASS", SOURCE_DIR)
@@ -59,6 +59,10 @@ def main() -> None:
     show_splash()
     profile = os.path.join(os.environ.get("LOCALAPPDATA", SOURCE_DIR), "Peptibra", "WebView2")
     os.makedirs(profile, exist_ok=True)
+    # pywebview disables browser downloads by default. The label editor exports
+    # its 300 dpi PNG through WebView2's normal download pipeline, so the shell
+    # must explicitly enable it (the regular browser already does this).
+    webview.settings["ALLOW_DOWNLOADS"] = True
     webview.create_window(
         "Peptibra - Gestión de Ventas",
         OFFICE_URL,
