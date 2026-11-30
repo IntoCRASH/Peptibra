@@ -22,7 +22,9 @@ export const editorDocument = String.raw`<!doctype html>
 <div class="row"><label>Temperatura<input id="temp" value="2–8 °C"></label><label>Nota 1<input id="note1" value="Do not freeze"></label></div>
 <label>Nota 2<input id="note2" value="Protect from light"></label>
 <label>Enlace del COA<input id="coaUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://…" aria-describedby="coa-help"></label>
-<small id="coa-help">Pega el enlace para generar el QR. Si ya tienes el código, puedes cargarlo como PNG.</small>
+<small id="coa-help">Pega el enlace original del certificado para generar un QR con un enlace corto.</small>
+<button id="generateQr" type="button">Generar QR con enlace corto</button>
+<p id="shortLinkStatus" role="status"><a id="shortLink" hidden target="_blank" rel="noopener noreferrer"></a></p>
 <label>Tamaño del QR (%)<input id="qrScale" type="number" min="100" max="200" step="1" value="100" aria-describedby="qr-scale-help"></label>
 <small id="qr-scale-help">100 % es el tamaño original. El aumento se ajusta al espacio disponible en el diseño.</small>
 <details><summary>Cargar QR existente</summary><label>PNG cuadrado con margen blanco<input id="qr" type="file" accept="image/png"></label></details>
@@ -37,6 +39,7 @@ export const editorDocument = String.raw`<!doctype html>
 const el = id => document.getElementById(id);
 const value = id => el(id).value.trim();
 const dpi = 300, px = mm => Math.round(mm * dpi / 25.4);
+let qrRequest = 0, qrPending = false;
 let qrImage = null, qrMatrix = null, qrError = '', allowed = false;
 let presets = [], activePresetId = '', textOffsets = {}, textHitboxes = [], selectedTextId = '', dragState = null;
 const presetFields = ['design','finish','width','height','split','logo','brand','code','amount','lot','form','use','temp','note1','note2','coaUrl','qrScale'];
@@ -83,24 +86,43 @@ const brandNames={peptibra:'Peptibra',fitavenue:'Fit Avenue',monthyva:'Monthyva'
 const brandImages={monthyva:new Image()};
 brandImages.monthyva.onload=()=>refresh();
 brandImages.monthyva.src='/brand/monthyva-wordmark.png';
-function updateQr() {
+function resetQr() {
+  qrRequest++;
+  qrPending = false;
   qrMatrix = null;
   qrError = '';
+  el('shortLink').hidden = true;
+}
+async function updateQr() {
+  resetQr();
   const link = value('coaUrl');
-  if (!link) return;
-  let url;
-  try { url = new URL(link); } catch { qrError = 'Pega un enlace completo que empiece por https:// o http://.'; return; }
-  if (!/^https?:\/\//i.test(link) || !['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) {
-    qrError = 'Usa un enlace web del COA sin credenciales.';
-    return;
-  }
+  if (!link) { refresh(); return; }
+
+  const request = qrRequest;
+  qrPending = true;
+  refresh();
   try {
+    const response = await fetch('/api/office/labels/short-link', {
+      method:'POST', headers:{'content-type':'application/json'},
+      body:JSON.stringify({url:link, product:value('code'), lot:value('lot')})
+    });
+    const body = await response.json();
+    if (request !== qrRequest) return;
+    if (!response.ok) throw new Error(body.error || 'No se pudo generar el QR.');
+    const url = new URL(body.path, location.origin).href;
     const matrix = qrcode(0, 'M');
-    matrix.addData(url.href, 'Byte');
+    matrix.addData(url, 'Byte');
     matrix.make();
+    qrImage = null;
+    el('qr').value = '';
     qrMatrix = matrix;
-  } catch {
-    qrError = 'El enlace es demasiado largo para el QR. Usa el enlace directo más corto del COA.';
+    el('shortLink').href = url;
+    el('shortLink').textContent = url;
+    el('shortLink').hidden = false;
+  } catch (error) {
+    if (request === qrRequest) qrError = error.message || 'No se pudo generar el QR.';
+  } finally {
+    if (request === qrRequest) { qrPending = false; refresh(); }
   }
 }
 const names = {a:'indice', b:'ficha', c:'registro', d:'banda', e:'placa', f:'curva',g:'ola',h:'molecular',i:'clinica',j:'modular',k:'cromatica'};
@@ -486,7 +508,10 @@ function refresh() {
   const info=allowed ? result.W+' × '+result.H+' px · '+value('width')+' × '+value('height')+' mm' : result.error;
   status.textContent=info + (result.issues?.size ? ' · Revisa en la vista previa los campos largos o pequeños: '+[...result.issues].join(', ')+'.' : '');
   if (qrError) { status.className='warn'; status.textContent+=' · '+qrError; }
-  el('download').disabled=el('color').disabled=!allowed || Boolean(qrError);
+  const needsQr = Boolean(value('coaUrl')) && !qrMatrix;
+  el('generateQr').disabled = !value('coaUrl') || qrPending;
+  el('generateQr').textContent = qrPending ? 'Generando QR…' : 'Generar QR con enlace corto';
+  el('download').disabled=el('color').disabled=!allowed || needsQr;
 }
 function addDensity(bytes) {
   const block=new Uint8Array(21), dv=new DataView(block.buffer);
@@ -509,7 +534,7 @@ function exportPng(mono) {
   return new Promise(resolve=>canvas.toBlob(async blob=>resolve(addDensity(new Uint8Array(await blob.arrayBuffer())))));
 }
 async function download(mono) {
-  if (!allowed || qrError) return;
+  if (!allowed || (value('coaUrl') && !qrMatrix)) return;
   const result=render(el('preview'),false,true);
   if (result.issues.size && !confirm('Algunos campos requieren revisión. ¿Descargar la vista actual?')) return;
   const url=URL.createObjectURL(await exportPng(mono));
@@ -517,11 +542,13 @@ async function download(mono) {
   link.download='Peptibra-'+names[value('design')]+'-'+value('width')+'x'+value('height')+'-'+finishKey()+(mono?'-impresion':'-vista')+'.png';
   link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-el('coaUrl').addEventListener('input',()=>{
-  updateQr();
+for (const id of ['coaUrl','code','lot']) el(id).addEventListener('input',()=>{
+  if (id === 'coaUrl' && value('coaUrl')) { qrImage = null; el('qr').value = ''; }
+  if (value('coaUrl') || id === 'coaUrl') resetQr();
   refresh();
 });
-document.querySelectorAll('input:not([type=file]):not(#coaUrl),select').forEach(input=>input.addEventListener('input',refresh));
+el('generateQr').onclick=updateQr;
+document.querySelectorAll('input:not([type=file]):not(#coaUrl):not(#code):not(#lot),select').forEach(input=>input.addEventListener('input',refresh));
 const preview=el('preview');
 const canvasPoint=event=>{const rect=preview.getBoundingClientRect();return{x:(event.clientX-rect.left)*preview.width/rect.width,y:(event.clientY-rect.top)*preview.height/rect.height};};
 preview.addEventListener('pointerdown',event=>{
@@ -539,7 +566,7 @@ el('qr').addEventListener('change',()=>{
   const file=el('qr').files[0]; qrImage=null;
   if(!file){refresh();return;}
   const uri=URL.createObjectURL(file), img=new Image();
-  img.onload=()=>{URL.revokeObjectURL(uri); if(img.width!==img.height){el('qr').value='';refresh();el('status').textContent+=' · Usa un QR cuadrado.';return;}el('coaUrl').value='';updateQr();qrImage=img;refresh();};
+  img.onload=()=>{URL.revokeObjectURL(uri); if(img.width!==img.height){el('qr').value='';refresh();el('status').textContent+=' · Usa un QR cuadrado.';return;}el('coaUrl').value='';resetQr();qrImage=img;refresh();};
   img.onerror=()=>{URL.revokeObjectURL(uri);refresh();el('status').textContent+=' · No se pudo abrir el PNG.';};
   img.src=uri;
 });

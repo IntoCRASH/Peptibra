@@ -12,7 +12,7 @@ const admin = async () => {
 
 const cleanData = (input: unknown) => {
   const source = input && typeof input === "object" ? input as Record<string, unknown> : {};
-  return Object.fromEntries(fields.map(field => [field, String(source[field] ?? "").slice(0, field === "textPositions" ? 6000 : 600)]));
+  return Object.fromEntries(fields.map(field => [field, String(source[field] ?? "").slice(0, field === "textPositions" ? 6000 : field === "coaUrl" ? 4096 : 600)]));
 };
 
 export async function GET() {
