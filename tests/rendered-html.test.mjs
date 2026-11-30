@@ -455,6 +455,9 @@ test("las etiquetas de laboratorio se pueden guardar, reabrir, editar y duplicar
   assert.match(editor, /J · Holográfica modular/);
   assert.match(editor, /K · Serie cromática/);
   assert.match(editor, /if\(!hasQr\(\)\)/);
+  assert.match(editor, /const completeDetails/);
+  assert.match(editor, /type\(value\('note1'\)/);
+  assert.match(editor, /type\(value\('note2'\)/);
   assert.match(editor, /method:'DELETE'/);
   assert.match(api, /user\?\.role === "admin"/);
   assert.match(api, /label_preset:/);
