@@ -10,7 +10,7 @@ export const editorDocument = String.raw`<!doctype html>
 <main><a class="back" href="/office">← Volver a la oficina</a><header><small>PEPTIBRA / ETIQUETAS DE LABORATORIO</small><h1>Plantilla para NIIMBOT M2</h1><p>Acabados para NIIMBOT M2 · Exportación a 300 dpi</p></header>
 <div class="layout"><section aria-label="Campos editables">
 <div class="library"><h2>Etiquetas guardadas</h2><div class="save-row"><input id="presetName" maxlength="100" placeholder="Nombre del producto o etiqueta"><button class="primary" id="savePreset">Guardar</button></div><small class="library-status" id="libraryStatus">Cargando biblioteca…</small><div class="preset-list" id="presetList"></div></div>
-<label>Diseño<select id="design"><option value="a">A · Índice</option><option value="b">B · Ficha</option><option value="c">C · Registro</option><option value="d">D · Banda de lote</option><option value="e">E · Placa de marca</option><option value="f">F · Curva de catálogo</option></select></label>
+<label>Diseño<select id="design"><option value="a">A · Índice</option><option value="b">B · Ficha</option><option value="c">C · Registro</option><option value="d">D · Banda de lote</option><option value="e">E · Placa de marca</option><option value="f">F · Curva de catálogo</option><option value="g">G · Ola dinámica</option><option value="h">H · Red molecular</option><option value="i">I · Clínica hexagonal</option><option value="j">J · Holográfica modular</option><option value="k">K · Serie cromática</option></select></label>
 <label>Material y ribón<select id="finish"><option value="auto">Sugerido para el diseño</option><option value="whiteBlack">Blanco · negro</option><option value="whiteSplit">Blanco · negro y rojo</option><option value="blackGold">Negro · dorado</option><option value="holoBlack">Plateado holográfico · negro</option><option value="holoSplit">Plateado holográfico · negro y rojo</option></select></label>
 <label>Logo<select id="logo"><option value="peptibra">Peptibra</option><option value="fitavenue">Fit Avenue</option><option value="monthyva">Monthyva</option><option value="mrpeptidos">Mr. Péptidos</option><option value="pepphreak">PepPhreak</option></select></label>
 <div class="row"><label>Ancho (mm)<input id="width" type="number" min="20" max="50" step=".1" value="40"></label><label>Alto (mm)<input id="height" type="number" min="9" max="240" step=".1" value="20"></label></div>
@@ -97,8 +97,8 @@ function updateQr() {
     qrError = 'El enlace es demasiado largo para el QR. Usa el enlace directo más corto del COA.';
   }
 }
-const names = {a:'indice', b:'ficha', c:'registro', d:'banda', e:'placa', f:'curva'};
-const suggested = {a:'whiteSplit',b:'whiteBlack',c:'holoBlack',d:'whiteBlack',e:'blackGold',f:'holoSplit'};
+const names = {a:'indice', b:'ficha', c:'registro', d:'banda', e:'placa', f:'curva',g:'ola',h:'molecular',i:'clinica',j:'modular',k:'cromatica'};
+const suggested = {a:'whiteSplit',b:'whiteBlack',c:'holoBlack',d:'whiteBlack',e:'blackGold',f:'holoSplit',g:'whiteSplit',h:'blackGold',i:'whiteBlack',j:'holoBlack',k:'holoSplit'};
 const finishes = {
   whiteBlack: {label:'Blanco con ribón negro'},
   whiteSplit: {label:'Blanco con ribón negro a la izquierda y rojo a la derecha',split:true},
@@ -220,6 +220,12 @@ function render(canvas, mono = false, showGuide = false) {
     brandLockup(L,y(.01),left,y(.155)-y(.01),k);
   }
   function coaDetails() {
+    if(!hasQr()) {
+      type(value('lot') ? 'LOT' : '',L,y(.50),17,left,k);
+      type(value('lot'),L,y(.63),21,left,k,700,'Consolas');
+      type(value('use'),L,y(.84),17,left,k);
+      return;
+    }
     const q=Math.floor(Math.min(left*.51,(H-2*edge)*.48));
     const qx=l2-q, qy=y(.48), meta=qx-L-px(.7);
     type(value('lot') ? 'LOT' : '',L,y(.50),17,meta,k);
@@ -230,17 +236,7 @@ function render(canvas, mono = false, showGuide = false) {
       type(use.slice(lastSpace+1),L,y(.92),17,meta,k);
     } else type(use,L,y(.86),17,meta,k);
     type('COA',qx+q/2,y(.444),17,q,k,700,'Arial','center');
-    if(hasQr()) {
-      drawQr(qx,qy,q);
-    } else if(showGuide) {
-      const a=Math.max(4,Math.floor(q/6)), b=2, guide='#a6a09a';
-      for(const x of [qx,qx+q-b]) {
-        line(x,qy,b,a,guide); line(x,qy+q-a,b,a,guide);
-      }
-      for(const top of [qy,qy+q-b]) {
-        line(qx,top,a,b,guide); line(qx+q-a,top,a,b,guide);
-      }
-    }
+    drawQr(qx,qy,q);
   }
   if (d === 'a') {
     lockup();
@@ -308,10 +304,30 @@ function render(canvas, mono = false, showGuide = false) {
     const base=y(.97);
     polygon([[R,y(.69)],[x2,y(.69)],[x2,base],[R+unit,base],[R,base-unit]],r);
     type(amount,R+right/2,y(.826),34,right-unit*2,paper,900,'Arial','center');
-  }
-  else {
-    const q = Math.floor(Math.min(left*.48,(H-2*edge)*.44));
-    const qx = l2-q, qy = y(.52), meta = qx-L-px(.7);
+  } else if (['g','h','i','j','k'].includes(d)) {
+    const full=W-2*edge, q=hasQr()?Math.floor(Math.min(full*.19,(H-2*edge)*.42)):0, qx=W-edge-q, qy=y(.52), content=full-(q?q+unit:0);
+    if(d==='g') {
+      brandLockup(edge,y(.02),full*.52,y(.18)-y(.02),k);
+      type(code,edge,y(.34),51,content,k,900);
+      type(amount,edge,y(.53),27,content*.55,k,900);
+      ctx.beginPath();ctx.moveTo(edge,y(.72));ctx.quadraticCurveTo(W*.34,y(.58),W*.55,y(.76));ctx.quadraticCurveTo(W*.76,y(.94),W-edge,y(.70));ctx.lineTo(W-edge,y(.98));ctx.lineTo(edge,y(.98));ctx.closePath();ctx.fillStyle=r;ctx.fill();
+      type(value('use'),edge+unit,y(.87),16,content-unit,paper,900);
+    } else if(d==='h') {
+      line(edge,y(.02),full,y(.22)-y(.02),k);brandLockup(edge+unit,y(.045),full-2*unit,y(.19)-y(.045),paper);
+      for(let n=0;n<7;n++){const nx=edge+full*(.08+n*.14),ny=y(.28+(n%2)*.09);ctx.beginPath();ctx.arc(nx,ny,Math.max(2,unit*.22),0,Math.PI*2);ctx.fillStyle=r;ctx.fill();if(n)line(nx-full*.14,ny-(n%2?unit*.7:-unit*.7),full*.14,2,r);}
+      type(code,edge+unit,y(.48),49,content-2*unit,k,900);line(edge+unit,y(.60),content-2*unit,stroke,r);type(amount,edge+unit,y(.71),29,content-2*unit,r,900);type(value('use'),edge+unit,y(.91),15,content-2*unit,k,900);
+    } else if(d==='i') {
+      brandLockup(edge,y(.02),full*.48,y(.18)-y(.02),k);for(let n=0;n<5;n++){const hx=W-edge-unit*(2+n*1.15),hy=y(.09+(n%2)*.07),rad=unit*.48;ctx.strokeStyle=r;ctx.lineWidth=2;ctx.beginPath();for(let a=0;a<6;a++){const xx=hx+Math.cos(Math.PI/3*a)*rad,yy=hy+Math.sin(Math.PI/3*a)*rad;a?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);}ctx.closePath();ctx.stroke();}
+      line(edge,y(.23),full,stroke,k);type(code,edge,y(.42),45,content,k,900);type(amount,edge,y(.58),24,content*.5,r,900);type(value('temp'),edge+content*.53,y(.58),19,content*.47,k,700);line(edge,y(.68),content,2,k);type(value('form'),edge,y(.78),16,content,k);type(value('use'),edge,y(.91),14,content,k,900);
+    } else if(d==='j') {
+      brandLockup(edge,y(.02),full,y(.17)-y(.02),k);type(code,edge,y(.31),43,content,k,900);polygon([[edge,y(.42)],[edge+content*.42,y(.42)],[edge+content*.42,y(.66)],[edge,y(.66)]],k);type(amount,edge+unit,y(.54),27,content*.42-2*unit,paper,900);line(edge,y(.72),content,stroke,k);line(edge+content*.46,y(.72),stroke,y(.98)-y(.72),k);type(value('temp'),edge+unit,y(.84),17,content*.42,k,900);type(value('use'),edge+content*.50,y(.84),15,content*.46,k,900);
+    } else {
+      polygon([[edge,y(.02)],[edge+full*.24,y(.02)],[edge+full*.18,y(.98)],[edge,y(.98)]],r);brandLockup(edge+unit,y(.055),full*.19,y(.24)-y(.055),paper);type(code,edge+full*.27,y(.29),46,content-full*.27,k,900);type(amount,edge+full*.27,y(.48),28,content-full*.27,r,900);line(edge+full*.27,y(.59),content-full*.27,stroke,k);type(value('form'),edge+full*.27,y(.70),16,content-full*.27,k);type(value('use'),edge+full*.27,y(.86),14,content-full*.27,k,900);
+    }
+    if(q){type('COA',qx+q/2,y(.465),15,q,k,700,'Arial','center');drawQr(qx,qy,q);}
+  } else {
+    const q = hasQr() ? Math.floor(Math.min(left*.48,(H-2*edge)*.44)) : 0;
+    const qx = l2-q, qy = y(.52), meta = q ? qx-L-px(.7) : left;
     const tag = Math.max(4,unit*.8);
     if (d === 'e') {
       polygon([[L,y(.015)],[l2-tag,y(.015)],[l2,y(.015)+tag],[l2,y(.24)],[L,y(.24)]],k);
@@ -329,15 +345,9 @@ function render(canvas, mono = false, showGuide = false) {
       type(legend.slice(0,space),L,y(.80),17,meta,k);
       type(legend.slice(space+1),L,y(.92),17,meta,k);
     } else type(legend,L,y(.86),17,meta,k);
-    type('COA',qx+q/2,y(.466),17,q,k,700,'Arial','center');
-    if(hasQr()) {
+    if(q) {
+      type('COA',qx+q/2,y(.466),17,q,k,700,'Arial','center');
       drawQr(qx,qy,q);
-    } else if(showGuide) {
-      ctx.strokeStyle='#a6a09a';
-      ctx.lineWidth=2;
-      ctx.setLineDash([4,4]);
-      ctx.strokeRect(qx+1,qy+1,q-2,q-2);
-      ctx.setLineDash([]);
     }
     if(d==='d') {
       type(code,R,y(.17),53,right,r,900);

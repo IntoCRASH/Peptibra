@@ -449,6 +449,12 @@ test("las etiquetas de laboratorio se pueden guardar, reabrir, editar y duplicar
   assert.match(editor, /Mr\. Péptidos/);
   assert.match(editor, /PepPhreak/);
   assert.match(editor, /brandLockup/);
+  assert.match(editor, /G · Ola dinámica/);
+  assert.match(editor, /H · Red molecular/);
+  assert.match(editor, /I · Clínica hexagonal/);
+  assert.match(editor, /J · Holográfica modular/);
+  assert.match(editor, /K · Serie cromática/);
+  assert.match(editor, /if\(!hasQr\(\)\)/);
   assert.match(editor, /method:'DELETE'/);
   assert.match(api, /user\?\.role === "admin"/);
   assert.match(api, /label_preset:/);
