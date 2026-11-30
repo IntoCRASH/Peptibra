@@ -571,3 +571,15 @@ test("Windows permite exportar PNG desde el editor WebView2", async () => {
   assert.match(launcher, /webview\.settings\["ALLOW_DOWNLOADS"\] = True/);
   assert.match(labels, /link\.download='Peptibra-'/);
 });
+
+test("las etiquetas permiten arrastrar y guardar cada bloque de texto", async () => {
+  const [labels, route] = await Promise.all([
+    read("app/office/labels/editor-document.ts"),
+    read("app/api/office/labels/route.ts"),
+  ]);
+  assert.match(labels, /pointerdown/);
+  assert.match(labels, /textOffsets\[textId\]/);
+  assert.match(labels, /textPositions:JSON\.stringify\(textOffsets\)/);
+  assert.match(labels, /Restablecer posiciones/);
+  assert.match(route, /"textPositions"/);
+});

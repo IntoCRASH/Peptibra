@@ -5,7 +5,7 @@ export const editorDocument = String.raw`<!doctype html>
 <html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Peptibra · Plantilla NIIMBOT M2</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f2efeb;color:#211d1c;font:15px/1.5 Arial,sans-serif}main{max-width:1050px;margin:auto;padding:32px 22px}header{border-bottom:1px solid #cfc8c1;margin-bottom:26px;padding-bottom:17px}h1{font-size:36px;letter-spacing:-1.5px;line-height:1.12;margin:6px 0 10px}p{margin:0 0 12px}small{font-size:12px}.layout{display:grid;grid-template-columns:340px 1fr;gap:22px;align-items:start}section{background:#fff;border:1px solid #dcd5cf;border-radius:14px;padding:20px}label{display:grid;gap:3px;font-weight:bold;font-size:13px;margin-bottom:9px}input,select,button{border:1px solid #c7bdb6;border-radius:6px;font:inherit;background:white;color:inherit;padding:7px 9px;width:100%;min-width:0}input[type=file]{font-size:12px}.row,.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}button{cursor:pointer;font-weight:bold}button.primary{background:#211d1c;color:white;border-color:#211d1c}.check{display:flex;align-items:center;gap:7px}.check input{width:auto}.stage{background:#efebe7;padding:18px;border-radius:8px;margin-bottom:12px}canvas{display:block;width:100%;height:auto;background:white;box-shadow:0 4px 12px #38271d20}#finish-note{font-size:13px;color:#544a45;margin:0 0 8px}#status{min-height:2.7em;font-size:13px;margin:12px 0;color:#544a45}#status.warn{color:#a8202b}li+li{margin-top:5px}ol{padding-left:19px;margin-bottom:0}details{margin-top:16px}summary{cursor:pointer;font-weight:bold}.library{margin-bottom:15px;padding:14px;background:#f8f5f2;border:1px solid #ded6d0;border-radius:10px}.library h2{margin:0 0 8px;font-size:16px}.save-row{display:grid;grid-template-columns:1fr auto;gap:7px}.save-row button{width:auto}.preset-list{display:grid;gap:6px;max-height:190px;margin-top:10px;overflow:auto}.preset{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;align-items:center;padding:7px;background:white;border:1px solid #ded6d0;border-radius:7px}.preset button{width:auto;padding:5px 8px}.preset .open{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.preset .delete{color:#a8202b}.library-status{display:block;min-height:18px;margin-top:6px;color:#685e58}.library-status.warn{color:#a8202b}@media(max-width:720px){.layout{grid-template-columns:1fr}h1{font-size:30px}}
+*{box-sizing:border-box}body{margin:0;background:#f2efeb;color:#211d1c;font:15px/1.5 Arial,sans-serif}main{max-width:1050px;margin:auto;padding:32px 22px}header{border-bottom:1px solid #cfc8c1;margin-bottom:26px;padding-bottom:17px}h1{font-size:36px;letter-spacing:-1.5px;line-height:1.12;margin:6px 0 10px}p{margin:0 0 12px}small{font-size:12px}.layout{display:grid;grid-template-columns:340px 1fr;gap:22px;align-items:start}section{background:#fff;border:1px solid #dcd5cf;border-radius:14px;padding:20px}label{display:grid;gap:3px;font-weight:bold;font-size:13px;margin-bottom:9px}input,select,button{border:1px solid #c7bdb6;border-radius:6px;font:inherit;background:white;color:inherit;padding:7px 9px;width:100%;min-width:0}input[type=file]{font-size:12px}.row,.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}button{cursor:pointer;font-weight:bold}button.primary{background:#211d1c;color:white;border-color:#211d1c}.check{display:flex;align-items:center;gap:7px}.check input{width:auto}.stage{background:#efebe7;padding:18px;border-radius:8px;margin-bottom:8px}canvas{display:block;width:100%;height:auto;background:white;box-shadow:0 4px 12px #38271d20;cursor:grab;touch-action:none}canvas.dragging{cursor:grabbing}.editor-hint{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;color:#685e58;font-size:12px}.editor-hint button{width:auto;padding:5px 9px;font-size:11px}#finish-note{font-size:13px;color:#544a45;margin:0 0 8px}#status{min-height:2.7em;font-size:13px;margin:12px 0;color:#544a45}#status.warn{color:#a8202b}li+li{margin-top:5px}ol{padding-left:19px;margin-bottom:0}details{margin-top:16px}summary{cursor:pointer;font-weight:bold}.library{margin-bottom:15px;padding:14px;background:#f8f5f2;border:1px solid #ded6d0;border-radius:10px}.library h2{margin:0 0 8px;font-size:16px}.save-row{display:grid;grid-template-columns:1fr auto;gap:7px}.save-row button{width:auto}.preset-list{display:grid;gap:6px;max-height:190px;margin-top:10px;overflow:auto}.preset{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;align-items:center;padding:7px;background:white;border:1px solid #ded6d0;border-radius:7px}.preset button{width:auto;padding:5px 8px}.preset .open{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.preset .delete{color:#a8202b}.library-status{display:block;min-height:18px;margin-top:6px;color:#685e58}.library-status.warn{color:#a8202b}@media(max-width:720px){.layout{grid-template-columns:1fr}h1{font-size:30px}}
 .back{display:inline-block;color:#8b1828;font-weight:bold;margin:0 0 13px;text-decoration:none}.back:hover{text-decoration:underline}button:disabled{opacity:.45;cursor:default}</style>
 <main><a class="back" href="/office">← Volver a la oficina</a><header><small>PEPTIBRA / ETIQUETAS DE LABORATORIO</small><h1>Plantilla para NIIMBOT M2</h1><p>Acabados para NIIMBOT M2 · Exportación a 300 dpi</p></header>
 <div class="layout"><section aria-label="Campos editables">
@@ -24,7 +24,8 @@ export const editorDocument = String.raw`<!doctype html>
 <label>Enlace del COA<input id="coaUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://…" aria-describedby="coa-help"></label>
 <small id="coa-help">Pega el enlace para generar el QR. Si ya tienes el código, puedes cargarlo como PNG.</small>
 <details><summary>Cargar QR existente</summary><label>PNG cuadrado con margen blanco<input id="qr" type="file" accept="image/png"></label></details>
-</section><section aria-label="Vista previa y exportación"><div class="stage"><canvas id="preview" aria-label="Vista previa de la etiqueta"></canvas></div>
+</section><section aria-label="Vista previa y exportación"><div class="stage"><canvas id="preview" aria-label="Vista previa editable de la etiqueta"></canvas></div>
+<div class="editor-hint"><span>Arrastra cualquier texto para colocarlo donde prefieras.</span><button id="resetPositions" type="button">Restablecer posiciones</button></div>
 <p id="finish-note"></p><p id="status" role="status"></p>
 <div class="actions"><button class="primary" id="download">Descargar PNG de impresión</button><button id="color">Guardar vista previa</button></div>
 <details open><summary>Cómo hacer la primera prueba</summary><ol><li>Mide el adhesivo y configura esas dimensiones en la plantilla y en NIIMBOT. La muestra empieza en 40 × 20 mm por la proporción de tus referencias.</li><li>Importa el PNG de impresión como imagen y colócalo centrado, al tamaño del lienzo. Usa el modo blanco y negro o de umbral si tu app lo ofrece.</li><li>Imprime una unidad para comprobar la orientación, la transición del ribón y la lectura de los textos. Si la transición está desplazada, mide su posición desde la izquierda y actualiza ese campo. Si usas QR, escanéalo en la etiqueta aplicada.</li></ol></details>
@@ -35,9 +36,9 @@ const el = id => document.getElementById(id);
 const value = id => el(id).value.trim();
 const dpi = 300, px = mm => Math.round(mm * dpi / 25.4);
 let qrImage = null, qrMatrix = null, qrError = '', allowed = false;
-let presets = [], activePresetId = '';
+let presets = [], activePresetId = '', textOffsets = {}, textHitboxes = [], selectedTextId = '', dragState = null;
 const presetFields = ['design','finish','width','height','split','logo','brand','code','amount','lot','form','use','temp','note1','note2','coaUrl'];
-const presetData = () => Object.fromEntries(presetFields.map(id => [id, value(id)]));
+const presetData = () => ({...Object.fromEntries(presetFields.map(id => [id, value(id)])),textPositions:JSON.stringify(textOffsets)});
 const libraryMessage = (message, warn=false) => { el('libraryStatus').textContent=message; el('libraryStatus').className='library-status'+(warn?' warn':''); };
 function drawPresets() {
   el('presetList').innerHTML='';
@@ -55,6 +56,8 @@ function drawPresets() {
 function openPreset(preset){
   activePresetId=preset.id; el('presetName').value=preset.name;
   presetFields.forEach(id=>{if(preset.data[id]!==undefined)el(id).value=preset.data[id];});
+  try{textOffsets=JSON.parse(preset.data.textPositions||'{}')||{};}catch{textOffsets={};}
+  selectedTextId='';
   qrImage=null; el('qr').value=''; updateQr(); refresh(); drawPresets();
 }
 async function loadPresets(){
@@ -122,6 +125,7 @@ function render(canvas, mono = false, showGuide = false) {
   const k = '#171615', r = '#ad172a', paper = '#ffffff';
   const scale = Math.min(W / 472, H / 236, 1.45);
   const issues = new Set();
+  const hitboxes = [], textCounts = {};
   ctx.fillStyle = paper; ctx.fillRect(0,0,W,H);
   function line(x,y,w,h,ink) {
     ctx.fillStyle = ink;
@@ -129,6 +133,11 @@ function render(canvas, mono = false, showGuide = false) {
   }
   function type(text,x,y,size,max,ink,weight=700,face='Arial',align='left') {
     if (!text) return;
+    let semantic='label';
+    if(text===value('code'))semantic='code';else if(text===value('amount'))semantic='amount';else if(text===value('form'))semantic='form';else if(text===value('use'))semantic='use';else if(text===value('temp'))semantic='temp';else if(text===value('note1'))semantic='note1';else if(text===value('note2'))semantic='note2';else if(String(text).startsWith('LOT'))semantic='lot';else if(text==='COA')semantic='coa';else semantic='brand';
+    const occurrence=textCounts[semantic]||0;textCounts[semantic]=occurrence+1;
+    const textId=el('design').value+':'+semantic+':'+occurrence, offset=textOffsets[textId]||{x:0,y:0};
+    x+=Number(offset.x)||0;y+=Number(offset.y)||0;
     const font = n => weight+' '+n+'px '+face;
     let s = Math.max(13,Math.round(size*scale));
     ctx.font = font(s);
@@ -136,6 +145,8 @@ function render(canvas, mono = false, showGuide = false) {
     if (ctx.measureText(text).width > max) { issues.add(text); return; }
     ctx.fillStyle = ink; ctx.textAlign = align; ctx.textBaseline = 'middle';
     ctx.fillText(text,Math.round(x),Math.round(y));
+    const measured=ctx.measureText(text).width, left=align==='center'?x-measured/2:align==='right'?x-measured:x;
+    hitboxes.push({id:textId,text,left:left-6,top:y-s*.72,width:measured+12,height:s*1.44});
     if (s < 17) issues.add(text);
   }
   const y = ratio => edge + (H-2*edge)*ratio;
@@ -443,10 +454,12 @@ function render(canvas, mono = false, showGuide = false) {
     }
   }
   ctx.putImageData(frame,0,0);
-  return {W,H,issues};
+  if(showGuide&&selectedTextId){const box=hitboxes.find(item=>item.id===selectedTextId);if(box){ctx.save();ctx.strokeStyle='#19a7ce';ctx.lineWidth=Math.max(2,2*scale);ctx.setLineDash([7,5]);ctx.strokeRect(box.left,box.top,box.width,box.height);ctx.restore();}}
+  return {W,H,issues,hitboxes};
 }
 function refresh() {
   const result=render(el('preview'),false,true);
+  textHitboxes=result.hitboxes||[];
   allowed=!result.error;
   el('preview').hidden=!allowed;
   const status=el('status');
@@ -495,6 +508,18 @@ el('coaUrl').addEventListener('input',()=>{
   refresh();
 });
 document.querySelectorAll('input:not([type=file]):not(#coaUrl),select').forEach(input=>input.addEventListener('input',refresh));
+const preview=el('preview');
+const canvasPoint=event=>{const rect=preview.getBoundingClientRect();return{x:(event.clientX-rect.left)*preview.width/rect.width,y:(event.clientY-rect.top)*preview.height/rect.height};};
+preview.addEventListener('pointerdown',event=>{
+  const point=canvasPoint(event), hit=[...textHitboxes].reverse().find(box=>point.x>=box.left&&point.x<=box.left+box.width&&point.y>=box.top&&point.y<=box.top+box.height);
+  if(!hit){selectedTextId='';refresh();return;}
+  selectedTextId=hit.id;const current=textOffsets[hit.id]||{x:0,y:0};dragState={id:hit.id,start:point,x:Number(current.x)||0,y:Number(current.y)||0};
+  preview.classList.add('dragging');preview.setPointerCapture(event.pointerId);refresh();event.preventDefault();
+});
+preview.addEventListener('pointermove',event=>{if(!dragState)return;const point=canvasPoint(event);textOffsets[dragState.id]={x:Math.round(dragState.x+point.x-dragState.start.x),y:Math.round(dragState.y+point.y-dragState.start.y)};refresh();event.preventDefault();});
+const finishDrag=event=>{if(!dragState)return;dragState=null;preview.classList.remove('dragging');if(preview.hasPointerCapture(event.pointerId))preview.releasePointerCapture(event.pointerId);refresh();};
+preview.addEventListener('pointerup',finishDrag);preview.addEventListener('pointercancel',finishDrag);
+el('resetPositions').onclick=()=>{const prefix=value('design')+':';Object.keys(textOffsets).filter(key=>key.startsWith(prefix)).forEach(key=>delete textOffsets[key]);selectedTextId='';refresh();};
 el('logo').addEventListener('change',()=>{el('brand').value=brandNames[value('logo')]||el('brand').value;refresh();});
 el('qr').addEventListener('change',()=>{
   const file=el('qr').files[0]; qrImage=null;
