@@ -23,6 +23,8 @@ export const editorDocument = String.raw`<!doctype html>
 <label>Nota 2<input id="note2" value="Protect from light"></label>
 <label>Enlace del COA<input id="coaUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://…" aria-describedby="coa-help"></label>
 <small id="coa-help">Pega el enlace para generar el QR. Si ya tienes el código, puedes cargarlo como PNG.</small>
+<label>Tamaño del QR (%)<input id="qrScale" type="number" min="100" max="200" step="1" value="100" aria-describedby="qr-scale-help"></label>
+<small id="qr-scale-help">100 % es el tamaño original. El aumento se ajusta al espacio disponible en el diseño.</small>
 <details><summary>Cargar QR existente</summary><label>PNG cuadrado con margen blanco<input id="qr" type="file" accept="image/png"></label></details>
 </section><section aria-label="Vista previa y exportación"><div class="stage"><canvas id="preview" aria-label="Vista previa editable de la etiqueta"></canvas></div>
 <div class="editor-hint"><span>Arrastra cualquier texto para colocarlo donde prefieras.</span><button id="resetPositions" type="button">Restablecer posiciones</button></div>
@@ -37,7 +39,7 @@ const value = id => el(id).value.trim();
 const dpi = 300, px = mm => Math.round(mm * dpi / 25.4);
 let qrImage = null, qrMatrix = null, qrError = '', allowed = false;
 let presets = [], activePresetId = '', textOffsets = {}, textHitboxes = [], selectedTextId = '', dragState = null;
-const presetFields = ['design','finish','width','height','split','logo','brand','code','amount','lot','form','use','temp','note1','note2','coaUrl'];
+const presetFields = ['design','finish','width','height','split','logo','brand','code','amount','lot','form','use','temp','note1','note2','coaUrl','qrScale'];
 const presetData = () => ({...Object.fromEntries(presetFields.map(id => [id, value(id)])),textPositions:JSON.stringify(textOffsets)});
 const libraryMessage = (message, warn=false) => { el('libraryStatus').textContent=message; el('libraryStatus').className='library-status'+(warn?' warn':''); };
 function drawPresets() {
@@ -56,6 +58,7 @@ function drawPresets() {
 function openPreset(preset){
   activePresetId=preset.id; el('presetName').value=preset.name;
   presetFields.forEach(id=>{if(preset.data[id]!==undefined)el(id).value=preset.data[id];});
+  el('qrScale').value=preset.data.qrScale || el('qrScale').defaultValue;
   try{textOffsets=JSON.parse(preset.data.textPositions||'{}')||{};}catch{textOffsets={};}
   selectedTextId='';
   qrImage=null; el('qr').value=''; updateQr(); refresh(); drawPresets();
@@ -151,6 +154,10 @@ function render(canvas, mono = false, showGuide = false) {
   }
   const y = ratio => edge + (H-2*edge)*ratio;
   const d = el('design').value;
+  const qrScale = Math.max(100, Math.min(200, Number(value('qrScale')) || 100)) / 100;
+  function qrSize(original, maxWidth, top) {
+    return Math.floor(Math.min(Math.floor(original) * qrScale, maxWidth, H - px(.6) - top));
+  }
   const lot = value('lot') ? 'LOT ' + value('lot') : '';
   const code = value('code'), brand = value('brand'), amount = value('amount');
   const stroke = Math.max(2,Math.round(3*scale));
@@ -175,7 +182,7 @@ function render(canvas, mono = false, showGuide = false) {
     if (qrMatrix) {
       const count=qrMatrix.getModuleCount(), padding=4;
       const pitch=Math.floor(size/(count+2*padding));
-      if(pitch<3) issues.add('QR denso: usa un enlace más corto o una etiqueta más grande');
+      if(pitch<3) issues.add('QR denso: aumenta el tamaño del QR o usa un enlace más corto');
       if(!pitch) return;
       const inset=Math.floor((size-count*pitch)/2);
       ctx.fillStyle=finish.gold ? paper : k;
@@ -262,8 +269,8 @@ function render(canvas, mono = false, showGuide = false) {
       type(value('use'),L,y(.84),17,left,k);
       return;
     }
-    const q=Math.floor(Math.min(left*.51,(H-2*edge)*.48));
-    const qx=l2-q, qy=y(.48), meta=qx-L-px(.7);
+    const qy=y(.48), q=qrSize(Math.min(left*.51,(H-2*edge)*.48),left*.65,qy);
+    const qx=l2-q, meta=qx-L-px(.7);
     type(value('lot') ? 'LOT' : '',L,y(.50),17,meta,k);
     type(value('lot'),L,y(.62),21,meta,k,700,'Consolas');
     const use=value('use'), lastSpace=use.lastIndexOf(' ');
@@ -317,7 +324,7 @@ function render(canvas, mono = false, showGuide = false) {
     notes(R,right,.855,.95,r);
   } else if (d === 'c') {
     lockup();
-    const q = hasQr() ? Math.floor(Math.min(left*.47,(H-2*edge)*.48)) : 0;
+    const qy = y(.51), q = hasQr() ? qrSize(Math.min(left*.47,(H-2*edge)*.48),left*.65,qy) : 0;
     const meta = left - (q ? q + px(.8) : 0);
     const cut=unit;
     polygon([[L,y(.19)],[l2,y(.19)],[l2,y(.45)-cut],[l2-cut,y(.45)],[L,y(.45)]],k);
@@ -329,7 +336,7 @@ function render(canvas, mono = false, showGuide = false) {
       type(form.slice(separator+1),L,y(.82),17,meta,k);
     } else type(form,L,y(.75),17,meta,k);
     type(value('use'),L,y(.92),17,meta,k);
-    if (q) drawQr(l2-q,y(.51),q);
+    if (q) drawQr(l2-q,qy,q);
     const rail=stroke+2, x=R+unit+rail, w=x2-x, bottom=y(.60);
     line(R,y(.015),right,rail,r);
     line(R,y(.015),rail,bottom-y(.015),r);
@@ -341,7 +348,9 @@ function render(canvas, mono = false, showGuide = false) {
     polygon([[R,y(.69)],[x2,y(.69)],[x2,base],[R+unit,base],[R,base-unit]],r);
     type(amount,R+right/2,y(.826),34,right-unit*2,paper,900,'Arial','center');
   } else if (['g','h','i','j','k'].includes(d)) {
-    const full=W-2*edge, q=hasQr()?Math.floor(Math.min(full*.19,(H-2*edge)*.42)):0, qx=W-edge-q, qy=y(.52), content=full-(q?q+unit:0);
+    const full=W-2*edge, qy=y(.52);
+    const q=hasQr()?qrSize(Math.min(full*.19,(H-2*edge)*.42),full*.32,qy):0;
+    const qx=W-edge-q, content=full-(q?q+unit:0);
     if(d==='g') {
       /* Bright clinical composition inspired by a flowing label wrap. */
       brandLockup(edge,y(.02),full*.56,y(.16)-y(.02),k);
@@ -375,8 +384,8 @@ function render(canvas, mono = false, showGuide = false) {
     }
     if(q){type('COA',qx+q/2,y(.465),15,q,d==='h'?paper:k,700,'Arial','center');drawQr(qx,qy,q);}
   } else {
-    const q = hasQr() ? Math.floor(Math.min(left*.48,(H-2*edge)*.44)) : 0;
-    const qx = l2-q, qy = y(.52), meta = q ? qx-L-px(.7) : left;
+    const qy = y(.52), q = hasQr() ? qrSize(Math.min(left*.48,(H-2*edge)*.44),left*.65,qy) : 0;
+    const qx = l2-q, meta = q ? qx-L-px(.7) : left;
     const tag = Math.max(4,unit*.8);
     if (d === 'e') {
       polygon([[L,y(.015)],[l2-tag,y(.015)],[l2,y(.015)+tag],[l2,y(.24)],[L,y(.24)]],k);
