@@ -322,6 +322,15 @@ function render(canvas, mono = false, showGuide = false) {
     const id=d+':logo:0', offset=textOffsets[id]||{x:0,y:0};
     x+=Number(offset.x)||0; top+=Number(offset.y)||0;
     const start=hitboxes.length;
+    if (d==='k' && value('logo')==='peptibra') {
+      const size=Math.min(width*.85,height*.67), center=x+width/2;
+      const markTop=top+(height-size)*.27;
+      symbol(center-size/2,markTop,size,ink);
+      type(brandNames.peptibra,center,markTop+size+height*.12,21,width,ink,900,'Arial','center');
+      hitboxes.splice(start);
+      hitboxes.push({id,left:x,top,width,height});
+      return;
+    }
     drawBrandLockup(x,top,width,height,ink);
     const textBoxes=hitboxes.splice(start);
     const image=brandImages.monthyva;
@@ -542,7 +551,10 @@ function render(canvas, mono = false, showGuide = false) {
     const qx = edge+bodyWidth-q;
     const detailsWidth = bodyWidth - (q ? q+unit : 0);
     polygon([[barLeft,y(.02)],[W-edge,y(.02)],[W-edge,y(.98)],[barLeft+barWidth*.18,y(.98)]],k);
-    brandLockup(barLeft+barWidth*.12,y(.07),barWidth*.80,y(.26)-y(.07),paper);
+    const peptibraLogo = value('logo')==='peptibra';
+    const logoLeft = barLeft+barWidth*.20;
+    const logoWidth = W-edge-logoLeft-px(.6);
+    brandLockup(logoLeft,y(.10),logoWidth,y(peptibraLogo ? .89 : .28)-y(.10),paper);
     type(code,edge,y(.22),43,bodyWidth,k,900);
     type(amount,edge,y(.39),24,bodyWidth*.48,k,800);
     type(value('temp'),edge+bodyWidth,y(.39),15,bodyWidth*.49,k,800,'Arial','right');
