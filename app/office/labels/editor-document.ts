@@ -229,7 +229,7 @@ function render(canvas, mono = false, showGuide = false) {
     ctx.fillStyle = ink;
     ctx.fillRect(Math.round(x),Math.round(y),Math.max(2,Math.round(w)),Math.max(2,Math.round(h)));
   }
-  function type(text,x,y,size,max,ink,weight=700,face='Arial',align='left') {
+  function type(text,x,y,size,max,ink,weight=700,face='Arial',align='left',emphasis=false) {
     if (!text) return;
     let semantic='label';
     if(text===value('code'))semantic='code';else if(text===value('amount'))semantic='amount';else if(text===value('form'))semantic='form';else if(text===value('use'))semantic='use';else if(text===value('temp'))semantic='temp';else if(text===value('note1'))semantic='note1';else if(text===value('note2'))semantic='note2';else if(String(text).startsWith('LOT'))semantic='lot';else semantic='brand';
@@ -242,11 +242,20 @@ function render(canvas, mono = false, showGuide = false) {
     while (s > 13 && ctx.measureText(text).width > max) ctx.font = font(--s);
     if (ctx.measureText(text).width > max) { issues.add(text); return; }
     ctx.fillStyle = ink; ctx.textAlign = align; ctx.textBaseline = 'middle';
+    if (emphasis) {
+      ctx.save();
+      ctx.strokeStyle=ink;
+      ctx.lineJoin='round';
+      ctx.lineWidth=Math.max(.7,s*.055);
+      ctx.strokeText(text,Math.round(x),Math.round(y));
+      ctx.restore();
+    }
     ctx.fillText(text,Math.round(x),Math.round(y));
     const measured=ctx.measureText(text).width, left=align==='center'?x-measured/2:align==='right'?x-measured:x;
     hitboxes.push({id:textId,text,left:left-6,top:y-s*.72,width:measured+12,height:s*1.44});
     if (s < 17) issues.add(text);
   }
+  const typeUsage = (text,x,y,size,max,ink) => type(text,x,y,size,max,ink,900,"Arial","left",true);
   const y = ratio => edge + (H-2*edge)*ratio;
   const d = el('design').value;
   const qrScale = Math.max(100, Math.min(200, Number(value('qrScale')) || 100)) / 100;
@@ -269,7 +278,7 @@ function render(canvas, mono = false, showGuide = false) {
     ctx.font='900 13px Arial';
     const separateRows=noteWidth>w*.49 || ctx.measureText(value('use')).width>w*.48;
     type(value('form'),x,y(separateRows ? .725 : .755),15,w,ink);
-    type(value('use'),x,y(separateRows ? .805 : .875),19,separateRows ? w : w*.48,ink,900);
+    typeUsage(value('use'),x,y(separateRows ? .805 : .875),19,separateRows ? w : w*.48,ink);
     notes(separateRows ? x : x+w*.51,separateRows ? w : w*.49,separateRows ? .90 : .86,.97,accent);
   };
   function drawQr(x, top, size) {
@@ -387,7 +396,7 @@ function render(canvas, mono = false, showGuide = false) {
     if(!hasQr()) {
       type(value('lot') ? 'LOT' : '',L,y(.50),17,left,k);
       type(value('lot'),L,y(.63),21,left,k,700,'Consolas');
-      type(value('use'),L,y(.86),20,left,k);
+      typeUsage(value('use'),L,y(.86),20,left,k);
       return;
     }
     const qy=y(.41), q=qrSize(Math.min(left*.51,(H-2*edge)*.48),left*.65,qy);
@@ -396,9 +405,9 @@ function render(canvas, mono = false, showGuide = false) {
     type(value('lot'),L,y(.62),21,meta,k,700,'Consolas');
     const use=value('use'), lastSpace=use.lastIndexOf(' ');
     if(lastSpace>0 && use.length>10) {
-      type(use.slice(0,lastSpace),L,y(.80),20,meta,k);
-      type(use.slice(lastSpace+1),L,y(.92),20,meta,k);
-    } else type(use,L,y(.88),20,meta,k);
+      typeUsage(use.slice(0,lastSpace),L,y(.80),20,meta,k);
+      typeUsage(use.slice(lastSpace+1),L,y(.92),20,meta,k);
+    } else typeUsage(use,L,y(.88),20,meta,k);
     drawQr(qx,qy,q);
   }
   if (d === 'a') {
@@ -427,7 +436,7 @@ function render(canvas, mono = false, showGuide = false) {
       type(value('form'),L,y(.54),19,left,k);
       type(lot,L,y(.717),23,left,k,700,'Consolas');
       line(L,y(.81),left,stroke,k);
-      type(value('use'),L,y(.92),20,left,k);
+      typeUsage(value('use'),L,y(.92),20,left,k);
     }
     // El marco de la ficha mantiene el compuesto exactamente centrado entre
     // sus bordes superior e inferior, incluso cuando el nombre es largo.
@@ -459,7 +468,7 @@ function render(canvas, mono = false, showGuide = false) {
     type(lot,edge,y(.697),15,content*.49,k,700,'Consolas');
     type(value('temp'),end,y(.697),15,content*.49,k,800,'Arial','right');
     type(value('form'),edge,y(.78),15,content*.58,k);
-    type(value('use'),edge,y(.89),19,content*.48,k,900);
+    typeUsage(value('use'),edge,y(.89),19,content*.48,k);
     notes(edge+content*.51,content*.49,.86,.96,k);
     if (q) drawQr(qx,qy,q);
   } else if (d === 'g') {
@@ -521,7 +530,7 @@ function render(canvas, mono = false, showGuide = false) {
     type(lot,edge+pad,y(.70),15,footer*.46,paper,700,'Consolas');
     type(value('temp'),W-edge-pad,y(.70),15,footer*.50,paper,800,'Arial','right');
     type(value('form'),edge+pad,y(.81),15,footer*.58,paper);
-    type(value('use'),edge+pad,y(.93),19,footer*.48,paper,900);
+    typeUsage(value('use'),edge+pad,y(.93),19,footer*.48,paper);
     notes(edge+pad+footer*.51,footer*.49,.82,.94,paper);
     if (q) drawQr(W-edge-q,qy,q);
   } else if (d === 'j') {
@@ -561,7 +570,7 @@ function render(canvas, mono = false, showGuide = false) {
     line(edge,y(.49),detailsWidth,2,k);
     type(lot,edge,y(.56),15,detailsWidth,k,700,'Consolas');
     type(value('form'),edge,y(.66),15,detailsWidth,k);
-    type(value('use'),edge,y(.76),19,detailsWidth,k,900);
+    typeUsage(value('use'),edge,y(.76),19,detailsWidth,k);
     notes(edge,detailsWidth,.87,.97,k);
     if (q) drawQr(qx,qy,q);
   } else {
@@ -581,9 +590,9 @@ function render(canvas, mono = false, showGuide = false) {
     type(value('lot'),L,y(.65),20,meta,k,700,'Consolas');
     const legend=value('use'), space=legend.lastIndexOf(' ');
     if(space>0 && legend.length>10) {
-      type(legend.slice(0,space),L,y(.80),20,meta,k);
-      type(legend.slice(space+1),L,y(.92),20,meta,k);
-    } else type(legend,L,y(.88),20,meta,k);
+      typeUsage(legend.slice(0,space),L,y(.80),20,meta,k);
+      typeUsage(legend.slice(space+1),L,y(.92),20,meta,k);
+    } else typeUsage(legend,L,y(.88),20,meta,k);
     if (q) drawQr(qx,qy,q);
     if(d==='d') {
       type(code,R,y(.17),53,right,r,900);
