@@ -249,7 +249,7 @@ function render(canvas, mono = false, showGuide = false) {
     ctx.fillStyle = ink;
     ctx.fillRect(Math.round(x),Math.round(y),Math.max(2,Math.round(w)),Math.max(2,Math.round(h)));
   }
-  function type(text,x,y,size,max,ink,weight=700,face='Arial',align='left',emphasis=false) {
+  function type(text,x,y,size,max,ink,weight=700,face='Arial',align='left') {
     if (!text) return;
     let semantic='label';
     if(text===value('code'))semantic='code';else if(text===value('amount'))semantic='amount';else if(text===value('form'))semantic='form';else if(text===value('use'))semantic='use';else if(text===value('temp'))semantic='temp';else if(text===value('note1'))semantic='note1';else if(text===value('note2'))semantic='note2';else if(String(text).startsWith('LOT'))semantic='lot';else semantic='brand';
@@ -272,19 +272,11 @@ function render(canvas, mono = false, showGuide = false) {
          y-metrics.actualBoundingBoxAscent<0 || y+metrics.actualBoundingBoxDescent>H)) {
       issues.add('«'+text+'» sale del borde: muévelo o reduce su tamaño');
     }
-    if (emphasis) {
-      ctx.save();
-      ctx.strokeStyle=ink;
-      ctx.lineJoin='round';
-      ctx.lineWidth=Math.max(.7,s*.055);
-      ctx.strokeText(text,Math.round(x),Math.round(y));
-      ctx.restore();
-    }
     ctx.fillText(text,Math.round(x),Math.round(y));
     const measured=ctx.measureText(text).width, left=align==='center'?x-measured/2:align==='right'?x-measured:x;
     hitboxes.push({id:textId,text,left:left-6,top:y-s*.72,width:measured+12,height:s*1.44});
   }
-  const typeUsage = (text,x,y,size,max,ink) => type(text,x,y,size,max,ink,900,"Arial","left",true);
+  const typeUsage = (text,x,y,size,max,ink) => type(text,x,y,size,max,ink,900);
   const y = ratio => edge + (H-2*edge)*ratio;
   const d = el('design').value;
   const qrScale = Math.max(100, Math.min(200, Number(value('qrScale')) || 100)) / 100;
