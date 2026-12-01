@@ -29,8 +29,8 @@ export const editorDocument = String.raw`<!doctype html>
 <small id="qr-scale-help">100 % es el tamaño original. El aumento se ajusta al espacio disponible en el diseño.</small>
 <details><summary>Cargar QR existente</summary><label>PNG cuadrado con margen blanco<input id="qr" type="file" accept="image/png"></label></details>
 </section><section aria-label="Vista previa y exportación"><div class="stage"><canvas id="preview" aria-label="Vista previa editable de la etiqueta"></canvas></div>
-<div class="editor-hint"><span>Arrastra cualquier texto para colocarlo donde prefieras.</span><button id="resetPositions" type="button">Restablecer posiciones</button></div>
-<p id="finish-note"></p><p id="status" role="status"></p>
+<div class="editor-hint"><span>Arrastra los textos y logos para colocarlos donde prefieras.</span><button id="savePositions" type="button" disabled>Guardar como predeterminadas</button><button id="resetPositions" type="button">Restablecer posiciones</button></div>
+<p id="positionsStatus" role="status"></p><p id="finish-note"></p><p id="status" role="status"></p>
 <div class="actions"><button class="primary" id="download">Descargar PNG de impresión</button><button id="color">Guardar vista previa</button></div>
 <details open><summary>Cómo hacer la primera prueba</summary><ol><li>Mide el adhesivo y configura esas dimensiones en la plantilla y en NIIMBOT. La muestra empieza en 40 × 20 mm por la proporción de tus referencias.</li><li>Importa el PNG de impresión como imagen y colócalo centrado, al tamaño del lienzo. Usa el modo blanco y negro o de umbral si tu app lo ofrece.</li><li>Imprime una unidad para comprobar la orientación, la transición del ribón y la lectura de los textos. Si la transición está desplazada, mide su posición desde la izquierda y actualiza ese campo. Si usas QR, escanéalo en la etiqueta aplicada.</li></ol></details>
 </section></div></main>
@@ -41,6 +41,7 @@ const value = id => el(id).value.trim();
 const dpi = 300, px = mm => Math.round(mm * dpi / 25.4);
 let qrRequest = 0, qrPending = false;
 let qrImage = null, qrMatrix = null, qrError = '', allowed = false;
+let defaultPositions = {};
 let editorVersion = 0, presets = [], activePresetId = '', textOffsets = {}, textHitboxes = [], selectedTextId = '', dragState = null;
 const presetFields = ['design','finish','width','height','split','logo','brand','code','amount','lot','form','use','temp','note1','note2','coaUrl','qrScale'];
 const presetDefaults = Object.fromEntries(presetFields.map(id => [id, el(id).value]));
@@ -65,7 +66,7 @@ function newPreset(){
   activePresetId='';
   el('presetName').value='';
   presetFields.forEach(id=>{el(id).value=presetDefaults[id];});
-  textOffsets={};
+  textOffsets={...defaultPositions};
   selectedTextId='';
   dragState=null;
   el('preview').classList.remove('dragging');
@@ -85,6 +86,39 @@ function openPreset(preset){
   try{textOffsets=JSON.parse(preset.data.textPositions||'{}')||{};}catch{textOffsets={};}
   selectedTextId='';
   qrImage=null; el('qr').value=''; updateQr(); refresh(); drawPresets();
+}
+async function loadPositions(){
+  try {
+    const response=await fetch('/api/office/labels/positions',{cache:'no-store'});
+    const body=await response.json();
+    if(!response.ok)throw new Error(body.error);
+    defaultPositions=body.positions;
+    if(!activePresetId)textOffsets={...defaultPositions,...textOffsets};
+    refresh();
+  } catch(error) {
+    el('positionsStatus').textContent=error.message || 'No se pudieron cargar las posiciones.';
+  } finally {
+    el('savePositions').disabled=false;
+  }
+}
+async function savePositions(){
+  const design=value('design'), prefix=design+':';
+  const positions=Object.fromEntries(Object.entries(textOffsets).filter(([id])=>id.startsWith(prefix)));
+  el('savePositions').disabled=true;
+  try {
+    const response=await fetch('/api/office/labels/positions',{
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({design,positions})
+    });
+    const body=await response.json();
+    if(!response.ok)throw new Error(body.error);
+    defaultPositions=Object.fromEntries(Object.entries(defaultPositions).filter(([id])=>!id.startsWith(prefix)));
+    Object.assign(defaultPositions,body.positions);
+    el('positionsStatus').textContent='Posiciones predeterminadas guardadas para la plantilla '+design.toUpperCase()+'.';
+  } catch(error) {
+    el('positionsStatus').textContent=error.message || 'No se pudieron guardar las posiciones.';
+  } finally {
+    el('savePositions').disabled=false;
+  }
 }
 async function loadPresets(){
   try{const response=await fetch('/api/office/labels',{cache:'no-store'}),body=await response.json();if(!response.ok)throw new Error(body.error||'No se pudo abrir la biblioteca.');presets=body.presets||[];drawPresets();}
@@ -285,6 +319,22 @@ function render(canvas, mono = false, showGuide = false) {
     ctx.closePath();ctx.fill();ctx.restore();
   }
   function brandLockup(x,top,width,height,ink) {
+    const id=d+':logo:0', offset=textOffsets[id]||{x:0,y:0};
+    x+=Number(offset.x)||0; top+=Number(offset.y)||0;
+    const start=hitboxes.length;
+    drawBrandLockup(x,top,width,height,ink);
+    const textBoxes=hitboxes.splice(start);
+    const image=brandImages.monthyva;
+    const visualWidth=value('logo')==='monthyva' && image.complete && image.naturalWidth
+      ? Math.min(width,height*image.naturalWidth/image.naturalHeight)
+      : Math.min(height,width*.19);
+    const left=Math.min(x,...textBoxes.map(box=>box.left));
+    const right=Math.max(x+visualWidth,...textBoxes.map(box=>box.left+box.width));
+    const upper=Math.min(top,...textBoxes.map(box=>box.top));
+    const lower=Math.max(top+height,...textBoxes.map(box=>box.top+box.height));
+    hitboxes.push({id,left,top:upper,width:right-left,height:lower-upper});
+  }
+  function drawBrandLockup(x,top,width,height,ink) {
     const choice=value('logo')||'peptibra', label=brandNames[choice]||brand;
     if(choice==='monthyva'&&brandImages.monthyva.complete&&brandImages.monthyva.naturalWidth){
       const image=brandImages.monthyva, ratio=image.naturalWidth/image.naturalHeight, h=Math.min(height,width/ratio), w=h*ratio;
@@ -438,7 +488,11 @@ function render(canvas, mono = false, showGuide = false) {
     completeDetails(textX,textWidth,k,k);
     const symbolSpace = q ? qy : H;
     const symbolSize = Math.min(panel*.42,symbolSpace*.62);
-    symbol((panel-symbolSize)/2,(symbolSpace-symbolSize)/2,symbolSize,paper);
+    const symbolId=d+':logo:1', offset=textOffsets[symbolId]||{x:0,y:0};
+    const symbolX=(panel-symbolSize)/2+(Number(offset.x)||0);
+    const symbolY=(symbolSpace-symbolSize)/2+(Number(offset.y)||0);
+    symbol(symbolX,symbolY,symbolSize,paper);
+    hitboxes.push({id:symbolId,left:symbolX,top:symbolY,width:symbolSize,height:symbolSize});
     if (q) drawQr((panel-q)/2,qy,q);
   } else if (d === 'i') {
     const full = W-2*edge, qy = y(.10);
@@ -645,6 +699,8 @@ el('download').onclick=()=>download(true);
 el('color').onclick=()=>download(false);
 el('savePreset').onclick=savePreset;
 el('newPreset').onclick=newPreset;
+el('savePositions').onclick=savePositions;
 refresh();
 loadPresets();
+loadPositions();
 </script></html>`;
