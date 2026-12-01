@@ -9,8 +9,21 @@ type View = "home" | "sales" | "inventory" | "clients" | "loyalty" | "cash" | "p
 const money = (v: unknown) =>
   `$${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const val = (form: HTMLFormElement) => Object.fromEntries(new FormData(form));
-const rowMonth = (row: Row) => String(row.created_at || row.updated_at || "").slice(0, 7);
-const currentMonthValue = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`; };
+const businessDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Santo_Domingo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const rowDate = (row: Row) => {
+  const timestamp = String(row.created_at || row.updated_at || "");
+  // Legacy dates without a time zone already represent the local calendar date.
+  if (!/[T ].*(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(timestamp)) return timestamp.slice(0, 10);
+  const date = new Date(timestamp);
+  return Number.isFinite(date.getTime()) ? businessDateFormatter.format(date) : timestamp.slice(0, 10);
+};
+const rowMonth = (row: Row) => rowDate(row).slice(0, 7);
+const currentMonthValue = () => businessDateFormatter.format(new Date()).slice(0, 7);
 const isInvoiceOverdue = (invoice: Row) => {
   if (Number(invoice.balance || 0) <= 0.005) return false;
   const issued = new Date(String(invoice.created_at || ""));
@@ -558,7 +571,7 @@ export default function MobileOffice({
         />
         <section className="sales-period" aria-label="Período de facturas">
           <div><small>FACTURAS DEL PERÍODO</small><b>{periodLabel}</b><span>{periodInvoices.length} factura(s)</span></div>
-          <label>Mes y año<input type="month" value={reportMonth} max={currentMonth} onChange={event=>setReportMonth(event.target.value||currentMonth)}/></label>
+          <label>Mes y año<input type="month" value={reportMonth} onChange={event=>setReportMonth(event.target.value||currentMonth)}/></label>
         </section>
         <div className="sales-period-totals">
           <span><small>Total facturado</small><b>{money(periodTotal)}</b></span>
@@ -606,7 +619,7 @@ export default function MobileOffice({
                 <span>
                   {String(i.client_name)} · {String(i.seller_name)}
                 </span>
-                <small>{String(i.created_at).slice(0, 10)}</small>
+                <small>{rowDate(i)}</small>
                 <small className={`delivery-badge ${String(i.delivery_status)==="Entregada"?"delivered":"pending"}`}>{String(i.delivery_status||"Pendiente de entrega")}</small>
               </div>
               <div className="right">
@@ -940,7 +953,7 @@ export default function MobileOffice({
       <h4>Productos adquiridos</h4>
       <div className="client-product-history">{productTotals.size?[...productTotals.entries()].sort((a,b)=>String(products.find(product=>Number(product.id)===a[0])?.name||"").localeCompare(String(products.find(product=>Number(product.id)===b[0])?.name||""),"es",{sensitivity:"base",numeric:true})).map(([productId,quantity])=><span key={productId}><b>{String(products.find(product=>Number(product.id)===productId)?.name||"Producto")}</b><em>{quantity} unidad(es)</em></span>):<p>Este cliente todavía no tiene productos registrados.</p>}</div>
       <h4>Facturas</h4>
-      <div className="client-invoice-history">{clientInvoices.length?clientInvoices.map(invoice=><button type="button" key={String(invoice.id)} onClick={()=>{setSelected(invoice);setModal("Detalle de factura")}}><span><b>{String(invoice.number)}</b><small>{String(invoice.created_at||"").slice(0,10)} · {String(invoice.status)}</small></span><strong>{money(invoice.total)}</strong></button>):<p>No hay facturas registradas para este cliente.</p>}</div>
+      <div className="client-invoice-history">{clientInvoices.length?clientInvoices.map(invoice=><button type="button" key={String(invoice.id)} onClick={()=>{setSelected(invoice);setModal("Detalle de factura")}}><span><b>{String(invoice.number)}</b><small>{rowDate(invoice)} · {String(invoice.status)}</small></span><strong>{money(invoice.total)}</strong></button>):<p>No hay facturas registradas para este cliente.</p>}</div>
     </section>;
   }
   function Loyalty(){
