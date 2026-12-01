@@ -344,7 +344,7 @@ function render(canvas, mono = false, showGuide = false) {
     type(value('temp'),cx,y(.695),21,right-2*unit,r,700,'Arial','center');
     line(R,y(.77),right,stroke,r);
     notes(R,right,.855,.95,r);
-  } else if (['c','g','h','i'].includes(d)) {
+  } else if (d === 'c') {
     const full = W - 2*edge;
     const qy = y(.35);
     const qrWidth = finish.split ? Math.min(full*.34, right) : full*.34;
@@ -352,23 +352,11 @@ function render(canvas, mono = false, showGuide = false) {
     const qx = W-edge-q;
     const content = full - (q ? q + px(1.4) : 0);
     const end = edge + content;
-    const accent = d === 'g' && finish.split ? r : k;
-
     brandLockup(edge,y(.02),full*.60,y(.17)-y(.02),k);
-    line(edge,y(.22),full,d === 'h' ? stroke : 2,k);
-    if (d === 'c') line(end-px(4),y(.22),px(4),stroke,k);
-    if (d === 'g' && finish.split) line(R,y(.22),right,stroke,accent);
-
+    line(edge,y(.22),full,2,k);
+    line(end-px(4),y(.22),px(4),stroke,k);
     type(code,edge,y(.37),48,content,k,900);
-    if (d === 'h' && amount) {
-      const badgeWidth = Math.min(content,px(23));
-      line(edge,y(.45),badgeWidth,y(.60)-y(.45),k);
-      type(amount,edge+px(.7),y(.525),21,badgeWidth-px(1.4),paper,900);
-    } else {
-      type(amount,edge,y(.525),23,content,k,800);
-    }
-
-    if (d === 'i' && q) line(qx-px(.7),qy,2,q,k);
+    type(amount,edge,y(.525),23,content,k,800);
     line(edge,y(.63),content,2,k);
     type(lot,edge,y(.697),15,content*.49,k,700,'Consolas');
     type(value('temp'),end,y(.697),15,content*.49,k,800,'Arial','right');
@@ -377,16 +365,83 @@ function render(canvas, mono = false, showGuide = false) {
     type(value('note1'),edge,y(.90),14,content*.49,k);
     type(value('note2'),end,y(.90),14,content*.49,k,700,'Arial','right');
     if (q) drawQr(qx,qy,q);
-  } else if (d === 'j' || d === 'k') {
+  } else if (d === 'g') {
+    const full = W-2*edge, qy = y(.37);
+    const q = hasQr() ? qrSize(Math.min(full*.23,(H-2*edge)*.48),finish.split ? right : full*.34,qy) : 0;
+    const bodyWidth = full - (q ? q+unit : 0);
+    // The sweep sits behind the masthead. Product and storage data stay on paper.
+    ctx.fillStyle=k;
+    ctx.beginPath();
+    ctx.moveTo(0,0); ctx.lineTo(W,0); ctx.lineTo(W,y(.12));
+    ctx.bezierCurveTo(W*.72,y(.42),W*.35,y(.05),0,y(.32));
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle=r;
+    ctx.beginPath();
+    ctx.moveTo(W*.72,0); ctx.lineTo(W,0); ctx.lineTo(W,y(.12));
+    ctx.quadraticCurveTo(W*.88,y(.28),W*.72,y(.18)); ctx.closePath(); ctx.fill();
+    brandLockup(edge,y(.015),full*.43,y(.14)-y(.015),paper);
+    type(code,edge,y(.38),48,bodyWidth,k,900);
+    type(amount,edge,y(.53),23,bodyWidth,k,800);
+    completeDetails(edge,bodyWidth,k,r);
+    if (q) drawQr(W-edge-q,qy,q);
+  } else if (d === 'h') {
+    const full = W-2*edge, qy = y(.23);
+    const panel = finish.split ? mid : W*.37;
+    const inset = Math.max(2,px(.7));
+    const q = hasQr() ? qrSize(Math.min(full*.23,(H-2*edge)*.52),panel-2*inset,qy) : 0;
+    const textX = panel+unit, textWidth = W-edge-textX;
+    line(0,0,panel,H,k);
+    const facet = panel*.18;
+    polygon([[0,0],[facet,0],[0,y(.20)]],paper);
+    polygon([[panel-facet,H],[panel,H],[panel,y(.78)]],paper);
+    brandLockup(textX,y(.025),textWidth,y(.17)-y(.025),k);
+    type(code,textX,y(.32),47,textWidth,k,900);
+    type(amount,textX,y(.49),24,textWidth,k,800);
+    completeDetails(textX,textWidth,k,k);
+    if (q) drawQr((panel-q)/2,qy,q);
+  } else if (d === 'i') {
+    const full = W-2*edge, qy = y(.10);
+    const q = hasQr() ? qrSize(Math.min(full*.22,(H-2*edge)*.45),Math.min(full*.32,y(.59)-qy,finish.split ? right : full),qy) : 0;
+    const titleWidth = full - (q ? q+unit : 0), cx = edge+titleWidth/2;
+    const corner = Math.min(unit,px(1.3));
+    line(edge,y(.025),titleWidth,2,k);
+    line(edge,y(.025),2,corner,k);
+    line(edge+titleWidth,y(.025),2,corner,k);
+    brandLockup(cx-titleWidth*.27,y(.075),titleWidth*.54,y(.21)-y(.075),k);
+    type(code,cx,y(.35),48,titleWidth,k,900,'Arial','center');
+    type(amount,cx,y(.51),22,titleWidth,k,800,'Arial','center');
+    line(edge,y(.62),full,y(1)-y(.62),k);
+    const pad=px(.65), footer=full-2*pad;
+    type(lot,edge+pad,y(.70),15,footer*.46,paper,700,'Consolas');
+    type(value('temp'),W-edge-pad,y(.70),15,footer*.50,paper,800,'Arial','right');
+    type(value('form'),edge+pad,y(.81),15,footer*.58,paper);
+    type(value('use'),W-edge-pad,y(.81),14,footer*.40,paper,800,'Arial','right');
+    type(value('note1'),edge+pad,y(.93),14,footer*.49,paper);
+    type(value('note2'),W-edge-pad,y(.93),14,footer*.49,paper,700,'Arial','right');
+    if (q) drawQr(W-edge-q,qy,q);
+  } else if (d === 'j') {
+    const full = W-2*edge, qy=y(.39);
+    const rail = finish.split ? Math.max(R,W*.62) : W*.63;
+    const railWidth=W-edge-rail;
+    const q = hasQr() ? qrSize(Math.min(full*.22,(H-2*edge)*.46),railWidth-unit,qy) : 0;
+    const content=rail-edge-unit;
+    polygon([[0,0],[rail,0],[rail,y(.51)],[0,y(.55)]],k);
+    const trim=Math.min(unit,px(1));
+    for (let i=0;i<3;i++) {
+      const x=rail-trim*(i+1);
+      polygon([[x,0],[x+2,0],[x+2,y(.125)],[x,y(.15)]],paper);
+    }
+    type(code,edge,y(.23),49,content,paper,900);
+    type(amount,edge,y(.40),24,content,paper,800);
+    line(rail,y(.025),2,y(.93)-y(.025),k);
+    brandLockup(rail+trim,y(.12),railWidth-trim,y(.28)-y(.12),k);
+    completeDetails(edge,content,k,r);
+    if (q) drawQr(rail+(railWidth-q)/2,qy,q);
+  } else if (d === 'k') {
     const full=W-2*edge, qy=y(.44);
     const q=hasQr()?qrSize(Math.min(full*.19,(H-2*edge)*.42),full*.32,qy):0;
     const qx=W-edge-q, content=full-(q?q+unit:0);
-    if(d==='j') {
-
-      brandLockup(edge,y(.02),full,y(.17)-y(.02),k);type(code,edge,y(.31),42,content,k,900);polygon([[edge,y(.40)],[edge+content*.45,y(.40)],[edge+content*.45,y(.56)],[edge,y(.56)]],k);type(amount,edge+unit,y(.48),24,content*.45-2*unit,paper,900);completeDetails(edge,content,k,r);
-    } else {
-      polygon([[edge,y(.02)],[edge+full*.24,y(.02)],[edge+full*.18,y(.98)],[edge,y(.98)]],r);brandLockup(edge+unit,y(.055),full*.19,y(.24)-y(.055),paper);const sx=edge+full*.27, sw=content-full*.27;type(code,sx,y(.27),43,sw,k,900);type(amount,sx,y(.45),25,sw,r,900);completeDetails(sx,sw,k,r);
-    }
+    polygon([[edge,y(.02)],[edge+full*.24,y(.02)],[edge+full*.18,y(.98)],[edge,y(.98)]],r);brandLockup(edge+unit,y(.055),full*.19,y(.24)-y(.055),paper);const sx=edge+full*.27, sw=content-full*.27;type(code,sx,y(.27),43,sw,k,900);type(amount,sx,y(.45),25,sw,r,900);completeDetails(sx,sw,k,r);
     if (q) drawQr(qx,qy,q);
   } else {
     const qy = y(.43), q = hasQr() ? qrSize(Math.min(left*.48,(H-2*edge)*.44),left*.65,qy) : 0;
