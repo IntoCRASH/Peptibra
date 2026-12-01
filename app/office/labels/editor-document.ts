@@ -199,7 +199,7 @@ async function updateQr() {
   }
 }
 const names = {a:'indice', b:'ficha', c:'registro', d:'banda', e:'placa', f:'curva',g:'ola',h:'molecular',i:'clinica',j:'modular',k:'cromatica'};
-const suggested = {a:'whiteSplit',b:'whiteBlack',c:'holoBlack',d:'whiteBlack',e:'blackGold',f:'holoSplit',g:'whiteSplit',h:'blackGold',i:'whiteBlack',j:'holoBlack',k:'holoSplit'};
+const suggested = {a:'whiteSplit',b:'whiteBlack',c:'holoBlack',d:'whiteBlack',e:'blackGold',f:'holoSplit',g:'whiteSplit',h:'blackGold',i:'whiteBlack',j:'holoBlack',k:'holoBlack'};
 const finishes = {
   whiteBlack: {label:'Blanco con ribón negro'},
   whiteSplit: {label:'Blanco con ribón negro a la izquierda y rojo a la derecha',split:true},
@@ -533,10 +533,24 @@ function render(canvas, mono = false, showGuide = false) {
     completeDetails(edge,content,k,r,false);
     if (q) drawQr(rail+(railWidth-q)/2,qy,q);
   } else if (d === 'k') {
-    const full=W-2*edge, qy=y(.44);
-    const q=hasQr()?qrSize(Math.min(full*.19,(H-2*edge)*.42),full*.32,qy):0;
-    const qx=W-edge-q, content=full-(q?q+unit:0);
-    polygon([[edge,y(.02)],[edge+full*.24,y(.02)],[edge+full*.18,y(.98)],[edge,y(.98)]],r);brandLockup(edge+unit,y(.055),full*.19,y(.24)-y(.055),paper);const sx=edge+full*.27, sw=content-full*.27;type(code,sx,y(.27),43,sw,k,900);type(amount,sx,y(.45),25,sw,r,900);completeDetails(sx,sw,k,r);
+    const full = W-2*edge;
+    const barWidth = full*.29;
+    const barLeft = W-edge-barWidth;
+    const bodyWidth = barLeft-edge-unit;
+    const qy = y(.47);
+    const q = hasQr() ? qrSize(Math.min(bodyWidth*.31,(H-2*edge)*.46),bodyWidth*.36,qy) : 0;
+    const qx = edge+bodyWidth-q;
+    const detailsWidth = bodyWidth - (q ? q+unit : 0);
+    polygon([[barLeft,y(.02)],[W-edge,y(.02)],[W-edge,y(.98)],[barLeft+barWidth*.18,y(.98)]],k);
+    brandLockup(barLeft+barWidth*.12,y(.07),barWidth*.80,y(.26)-y(.07),paper);
+    type(code,edge,y(.22),43,bodyWidth,k,900);
+    type(amount,edge,y(.39),24,bodyWidth*.48,k,800);
+    type(value('temp'),edge+bodyWidth,y(.39),15,bodyWidth*.49,k,800,'Arial','right');
+    line(edge,y(.49),detailsWidth,2,k);
+    type(lot,edge,y(.56),15,detailsWidth,k,700,'Consolas');
+    type(value('form'),edge,y(.66),15,detailsWidth,k);
+    type(value('use'),edge,y(.76),19,detailsWidth,k,900);
+    notes(edge,detailsWidth,.87,.97,k);
     if (q) drawQr(qx,qy,q);
   } else {
     const qy = y(.43), q = hasQr() ? qrSize(Math.min(left*.48,(H-2*edge)*.44),left*.65,qy) : 0;
