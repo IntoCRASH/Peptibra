@@ -38,7 +38,7 @@ ${labelFonts.map(font => `@font-face{font-family:"${font.name}";src:url("/fonts/
 <small id="qr-scale-help">100 % es el tamaño original. El aumento se ajusta al espacio disponible en el diseño.</small>
 <details><summary>Cargar QR existente</summary><label>PNG cuadrado con margen blanco<input id="qr" type="file" accept="image/png"></label></details>
 </section><section aria-label="Vista previa y exportación"><div class="stage"><canvas id="preview" aria-label="Vista previa editable de la etiqueta"></canvas></div>
-<div class="editor-hint"><span>Arrastra los textos y logos para colocarlos donde prefieras.</span><button id="savePositions" type="button" disabled>Guardar como predeterminadas</button><button id="resetPositions" type="button">Restablecer posiciones</button></div>
+<div class="editor-hint"><span>Arrastra los textos, los logos o el QR para colocarlos donde prefieras.</span><button id="savePositions" type="button" disabled>Guardar como predeterminadas</button><button id="resetPositions" type="button">Restablecer posiciones</button></div>
 <fieldset class="typography-panel"><legend>Tipografía</legend>
 <div class="typography-fields">
 <label>Texto<select id="textField"><option value="">Selecciona un texto</option></select></label>
@@ -302,7 +302,16 @@ function render(canvas, mono = false, showGuide = false) {
     typeUsage(value('use'),x,y(separateRows ? .805 : .875),19,separateRows ? w : w*.48,ink);
     notes(separateRows ? x : x+w*.51,separateRows ? w : w*.49,separateRows ? .90 : .86,.97,accent);
   };
+  let qrPlacement;
+  function placeQr(x, top, size) {
+    qrPlacement={x,top,size};
+  }
   function drawQr(x, top, size) {
+    const id=d+':qr:0', offset=textOffsets[id];
+    const baseX=Math.round(x), baseY=Math.round(top);
+    x=Math.max(0,Math.min(W-size,baseX+(Number(offset?.x)||0)));
+    top=Math.max(0,Math.min(H-size,baseY+(Number(offset?.y)||0)));
+    hitboxes.push({id,left:x,top,width:size,height:size,baseX,baseY});
     ctx.fillStyle=finish.gold ? k : paper;
     ctx.fillRect(Math.round(x),Math.round(top),size,size);
     if (qrMatrix) {
@@ -429,7 +438,7 @@ function render(canvas, mono = false, showGuide = false) {
       typeUsage(use.slice(0,lastSpace),L,y(.80),20,meta,k);
       typeUsage(use.slice(lastSpace+1),L,y(.92),20,meta,k);
     } else typeUsage(use,L,y(.88),20,meta,k);
-    drawQr(qx,qy,q);
+    placeQr(qx,qy,q);
   }
   if (d === 'a') {
     lockup();
@@ -491,7 +500,7 @@ function render(canvas, mono = false, showGuide = false) {
     type(value('form'),edge,y(.78),15,content*.58,k);
     typeUsage(value('use'),edge,y(.89),19,content*.48,k);
     notes(edge+content*.51,content*.49,.86,.96,k);
-    if (q) drawQr(qx,qy,q);
+    if (q) placeQr(qx,qy,q);
   } else if (d === 'g') {
     const full = W-2*edge, qy = y(.37);
     const q = hasQr() ? qrSize(Math.min(full*.23,(H-2*edge)*.48),finish.split ? right : full*.34,qy) : 0;
@@ -510,7 +519,7 @@ function render(canvas, mono = false, showGuide = false) {
     type(code,edge,y(.38),48,bodyWidth,k,900);
     type(amount,edge,y(.53),23,bodyWidth,k,800);
     completeDetails(edge,bodyWidth,k,r);
-    if (q) drawQr(W-edge-q,qy,q);
+    if (q) placeQr(W-edge-q,qy,q);
   } else if (d === 'h') {
     const full = W-2*edge, qy = y(.23);
     const panel = finish.split ? mid : W*.37;
@@ -532,7 +541,7 @@ function render(canvas, mono = false, showGuide = false) {
     const symbolY=(symbolSpace-symbolSize)/2+(Number(offset.y)||0);
     symbol(symbolX,symbolY,symbolSize,paper);
     hitboxes.push({id:symbolId,left:symbolX,top:symbolY,width:symbolSize,height:symbolSize});
-    if (q) drawQr((panel-q)/2,qy,q);
+    if (q) placeQr((panel-q)/2,qy,q);
   } else if (d === 'i') {
     const full = W-2*edge, qy = y(.10);
     const q = hasQr() ? qrSize(Math.min(full*.22,(H-2*edge)*.45),Math.min(full*.32,y(.59)-qy,finish.split ? right : full),qy) : 0;
@@ -553,7 +562,7 @@ function render(canvas, mono = false, showGuide = false) {
     type(value('form'),edge+pad,y(.81),15,footer*.58,paper);
     typeUsage(value('use'),edge+pad,y(.93),19,footer*.48,paper);
     notes(edge+pad+footer*.51,footer*.49,.82,.94,paper);
-    if (q) drawQr(W-edge-q,qy,q);
+    if (q) placeQr(W-edge-q,qy,q);
   } else if (d === 'j') {
     const full = W-2*edge, qy=y(.39);
     const rail = finish.split ? Math.max(R,W*.62) : W*.63;
@@ -570,7 +579,7 @@ function render(canvas, mono = false, showGuide = false) {
     type(amount,edge,y(.40),24,content,paper,800);
     brandLockup(rail+trim,y(.12),railWidth-trim,y(.28)-y(.12),k);
     completeDetails(edge,content,k,r,false);
-    if (q) drawQr(rail+(railWidth-q)/2,qy,q);
+    if (q) placeQr(rail+(railWidth-q)/2,qy,q);
   } else if (d === 'k') {
     const full = W-2*edge;
     const barWidth = full*.29;
@@ -593,7 +602,7 @@ function render(canvas, mono = false, showGuide = false) {
     type(value('form'),edge,y(.66),15,detailsWidth,k);
     typeUsage(value('use'),edge,y(.76),19,detailsWidth,k);
     notes(edge,detailsWidth,.87,.97,k);
-    if (q) drawQr(qx,qy,q);
+    if (q) placeQr(qx,qy,q);
   } else {
     const qy = y(.43), q = hasQr() ? qrSize(Math.min(left*.48,(H-2*edge)*.44),left*.65,qy) : 0;
     const qx = l2-q, meta = q ? qx-L-px(.7) : left;
@@ -614,7 +623,7 @@ function render(canvas, mono = false, showGuide = false) {
       typeUsage(legend.slice(0,space),L,y(.80),20,meta,k);
       typeUsage(legend.slice(space+1),L,y(.92),20,meta,k);
     } else typeUsage(legend,L,y(.88),20,meta,k);
-    if (q) drawQr(qx,qy,q);
+    if (q) placeQr(qx,qy,q);
     if(d==='d') {
       type(code,R,y(.17),53,right,r,900);
       polygon([[R,y(.35)],[x2,y(.35)],[x2,y(.58)-tag],[x2-tag,y(.58)],[R,y(.58)]],r);
@@ -642,6 +651,7 @@ function render(canvas, mono = false, showGuide = false) {
       notes(R,right,.82,.94,r);
     }
   }
+  if (qrPlacement) drawQr(qrPlacement.x,qrPlacement.top,qrPlacement.size);
   const frame=ctx.getImageData(0,0,W,H);
   const data=frame.data;
   for(let y=0;y<H;y++) {
@@ -752,10 +762,28 @@ const canvasPoint=event=>{const rect=preview.getBoundingClientRect();return{x:(e
 preview.addEventListener('pointerdown',event=>{
   const point=canvasPoint(event), hit=[...textHitboxes].reverse().find(box=>point.x>=box.left&&point.x<=box.left+box.width&&point.y>=box.top&&point.y<=box.top+box.height);
   if(!hit){selectedTextId='';refresh();return;}
-  selectedTextId=hit.id;const current=textOffsets[hit.id]||{x:0,y:0};dragState={id:hit.id,start:point,x:Number(current.x)||0,y:Number(current.y)||0};
+  selectedTextId=hit.id;
+  const current=textOffsets[hit.id]||{x:0,y:0};
+  dragState={id:hit.id,start:point,x:Number(current.x)||0,y:Number(current.y)||0};
+  if (hit.baseX!==undefined) {
+    dragState.x=hit.left-hit.baseX;
+    dragState.y=hit.top-hit.baseY;
+    dragState.bounds={left:-hit.baseX,right:preview.width-hit.width-hit.baseX,top:-hit.baseY,bottom:preview.height-hit.height-hit.baseY};
+  }
   preview.classList.add('dragging');preview.setPointerCapture(event.pointerId);refresh();event.preventDefault();
 });
-preview.addEventListener('pointermove',event=>{if(!dragState)return;const point=canvasPoint(event);textOffsets[dragState.id]={...textOffsets[dragState.id],x:Math.round(dragState.x+point.x-dragState.start.x),y:Math.round(dragState.y+point.y-dragState.start.y)};refresh();event.preventDefault();});
+preview.addEventListener('pointermove',event=>{
+  if(!dragState)return;
+  const point=canvasPoint(event), {id,start,bounds}=dragState;
+  let x=Math.round(dragState.x+point.x-start.x), y=Math.round(dragState.y+point.y-start.y);
+  if(bounds){
+    x=Math.max(bounds.left,Math.min(bounds.right,x));
+    y=Math.max(bounds.top,Math.min(bounds.bottom,y));
+  }
+  textOffsets[id]={...textOffsets[id],x,y};
+  refresh();
+  event.preventDefault();
+});
 const finishDrag=event=>{if(!dragState)return;dragState=null;preview.classList.remove('dragging');if(preview.hasPointerCapture(event.pointerId))preview.releasePointerCapture(event.pointerId);refresh();};
 preview.addEventListener('pointerup',finishDrag);preview.addEventListener('pointercancel',finishDrag);
 el('textField').onchange=()=>{selectedTextId=value('textField');refresh();};
