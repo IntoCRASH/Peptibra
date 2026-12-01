@@ -30,6 +30,8 @@ export const editorDocument = String.raw`<!doctype html>
 <details><summary>Cargar QR existente</summary><label>PNG cuadrado con margen blanco<input id="qr" type="file" accept="image/png"></label></details>
 </section><section aria-label="Vista previa y exportación"><div class="stage"><canvas id="preview" aria-label="Vista previa editable de la etiqueta"></canvas></div>
 <div class="editor-hint"><span>Arrastra los textos y logos para colocarlos donde prefieras.</span><button id="savePositions" type="button" disabled>Guardar como predeterminadas</button><button id="resetPositions" type="button">Restablecer posiciones</button></div>
+<div class="row"><label>Texto de la etiqueta<select id="textField"><option value="">Selecciona un texto</option></select></label><label>Tamaño (px a 300 dpi)<input id="textSize" type="number" min="8" max="160" step="1" disabled></label></div>
+<button id="autoTextSize" type="button" disabled>Tamaño automático</button>
 <p id="positionsStatus" role="status"></p><p id="finish-note"></p><p id="status" role="status"></p>
 <div class="actions"><button class="primary" id="download">Descargar PNG de impresión</button><button id="color">Guardar vista previa</button></div>
 <details open><summary>Cómo hacer la primera prueba</summary><ol><li>Mide el adhesivo y configura esas dimensiones en la plantilla y en NIIMBOT. La muestra empieza en 40 × 20 mm por la proporción de tus referencias.</li><li>Importa el PNG de impresión como imagen y colócalo centrado, al tamaño del lienzo. Usa el modo blanco y negro o de umbral si tu app lo ofrece.</li><li>Imprime una unidad para comprobar la orientación, la transición del ribón y la lectura de los textos. Si la transición está desplazada, mide su posición desde la izquierda y actualiza ese campo. Si usas QR, escanéalo en la etiqueta aplicada.</li></ol></details>
@@ -223,7 +225,7 @@ function render(canvas, mono = false, showGuide = false) {
   const k = '#171615', r = '#ad172a', paper = '#ffffff';
   const scale = Math.min(W / 472, H / 236, 1.45);
   const issues = new Set();
-  const hitboxes = [], textCounts = {};
+  const hitboxes = [], textFields = [], textCounts = {};
   ctx.fillStyle = paper; ctx.fillRect(0,0,W,H);
   function line(x,y,w,h,ink) {
     ctx.fillStyle = ink;
@@ -237,11 +239,19 @@ function render(canvas, mono = false, showGuide = false) {
     const textId=el('design').value+':'+semantic+':'+occurrence, offset=textOffsets[textId]||{x:0,y:0};
     x+=Number(offset.x)||0;y+=Number(offset.y)||0;
     const font = n => weight+' '+n+'px '+face;
-    let s = Math.max(13,Math.round(size*scale));
+    const customSize = Number.isInteger(offset.size) && offset.size>=8 && offset.size<=160;
+    let s = customSize ? offset.size : Math.max(13,Math.round(size*scale));
     ctx.font = font(s);
-    while (s > 13 && ctx.measureText(text).width > max) ctx.font = font(--s);
-    if (ctx.measureText(text).width > max) { issues.add(text); return; }
+    while (!customSize && s > 13 && ctx.measureText(text).width > max) ctx.font = font(--s);
+    textFields.push({id:textId,text,size:s,customSize});
+    if (!customSize && ctx.measureText(text).width > max) { issues.add('No cabe «'+text+'»: ajusta su tamaño'); return; }
     ctx.fillStyle = ink; ctx.textAlign = align; ctx.textBaseline = 'middle';
+    const metrics=ctx.measureText(text);
+    if ((customSize || offset.x || offset.y) &&
+        (x-metrics.actualBoundingBoxLeft<0 || x+metrics.actualBoundingBoxRight>W ||
+         y-metrics.actualBoundingBoxAscent<0 || y+metrics.actualBoundingBoxDescent>H)) {
+      issues.add('«'+text+'» sale del borde: muévelo o reduce su tamaño');
+    }
     if (emphasis) {
       ctx.save();
       ctx.strokeStyle=ink;
@@ -253,7 +263,6 @@ function render(canvas, mono = false, showGuide = false) {
     ctx.fillText(text,Math.round(x),Math.round(y));
     const measured=ctx.measureText(text).width, left=align==='center'?x-measured/2:align==='right'?x-measured:x;
     hitboxes.push({id:textId,text,left:left-6,top:y-s*.72,width:measured+12,height:s*1.44});
-    if (s < 17) issues.add(text);
   }
   const typeUsage = (text,x,y,size,max,ink) => type(text,x,y,size,max,ink,900,"Arial","left",true);
   const y = ratio => edge + (H-2*edge)*ratio;
@@ -651,11 +660,22 @@ function render(canvas, mono = false, showGuide = false) {
   }
   ctx.putImageData(frame,0,0);
   if(showGuide&&selectedTextId){const box=hitboxes.find(item=>item.id===selectedTextId);if(box){ctx.save();ctx.strokeStyle='#19a7ce';ctx.lineWidth=Math.max(2,2*scale);ctx.setLineDash([7,5]);ctx.strokeRect(box.left,box.top,box.width,box.height);ctx.restore();}}
-  return {W,H,issues,hitboxes};
+  return {W,H,issues,hitboxes,textFields};
 }
 function refresh() {
   const result=render(el('preview'),false,true);
   textHitboxes=result.hitboxes||[];
+  const fields=result.textFields||[];
+  const fieldSelect=el('textField');
+  const options=[['','Selecciona un texto'],...fields.map(field=>[field.id,field.text])];
+  if (fieldSelect.options.length!==options.length || options.some(([id,label],i)=>fieldSelect.options[i].value!==id || fieldSelect.options[i].text!==label)) {
+    fieldSelect.replaceChildren(...options.map(([id,label])=>new Option(label,id)));
+  }
+  const field=fields.find(item=>item.id===selectedTextId);
+  fieldSelect.value=field?.id||'';
+  el('textSize').disabled=!field;
+  if(document.activeElement!==el('textSize'))el('textSize').value=field?.size??'';
+  el('autoTextSize').disabled=!field?.customSize;
   allowed=!result.error;
   el('preview').hidden=!allowed;
   const status=el('status');
@@ -666,7 +686,7 @@ function refresh() {
     (finish.gold && hasQr() ? ' · El QR usa un fondo dorado y módulos negros. Comprueba la lectura en el vial.' : '')+
     (finish.holo ? ' · Simulación del reflejo. Si usas QR, comprueba su lectura sobre el material.' : '');
   const info=allowed ? result.W+' × '+result.H+' px · '+value('width')+' × '+value('height')+' mm' : result.error;
-  status.textContent=info + (result.issues?.size ? ' · Revisa en la vista previa los campos largos o pequeños: '+[...result.issues].join(', ')+'.' : '');
+  status.textContent=info + (result.issues?.size ? ' · '+[...result.issues].join(' · ')+'.' : '');
   if (qrError) { status.className='warn'; status.textContent+=' · '+qrError; }
   const needsQr = Boolean(value('coaUrl')) && !qrMatrix;
   el('generateQr').disabled = !value('coaUrl') || qrPending;
@@ -708,7 +728,7 @@ for (const id of ['coaUrl','code','lot']) el(id).addEventListener('input',()=>{
   refresh();
 });
 el('generateQr').onclick=updateQr;
-document.querySelectorAll('input:not([type=file]):not(#coaUrl):not(#code):not(#lot),select').forEach(input=>input.addEventListener('input',refresh));
+document.querySelectorAll('input:not([type=file]):not(#coaUrl):not(#code):not(#lot):not(#textSize),select:not(#textField)').forEach(input=>input.addEventListener('input',refresh));
 const preview=el('preview');
 const canvasPoint=event=>{const rect=preview.getBoundingClientRect();return{x:(event.clientX-rect.left)*preview.width/rect.width,y:(event.clientY-rect.top)*preview.height/rect.height};};
 preview.addEventListener('pointerdown',event=>{
@@ -717,9 +737,22 @@ preview.addEventListener('pointerdown',event=>{
   selectedTextId=hit.id;const current=textOffsets[hit.id]||{x:0,y:0};dragState={id:hit.id,start:point,x:Number(current.x)||0,y:Number(current.y)||0};
   preview.classList.add('dragging');preview.setPointerCapture(event.pointerId);refresh();event.preventDefault();
 });
-preview.addEventListener('pointermove',event=>{if(!dragState)return;const point=canvasPoint(event);textOffsets[dragState.id]={x:Math.round(dragState.x+point.x-dragState.start.x),y:Math.round(dragState.y+point.y-dragState.start.y)};refresh();event.preventDefault();});
+preview.addEventListener('pointermove',event=>{if(!dragState)return;const point=canvasPoint(event);textOffsets[dragState.id]={...textOffsets[dragState.id],x:Math.round(dragState.x+point.x-dragState.start.x),y:Math.round(dragState.y+point.y-dragState.start.y)};refresh();event.preventDefault();});
 const finishDrag=event=>{if(!dragState)return;dragState=null;preview.classList.remove('dragging');if(preview.hasPointerCapture(event.pointerId))preview.releasePointerCapture(event.pointerId);refresh();};
 preview.addEventListener('pointerup',finishDrag);preview.addEventListener('pointercancel',finishDrag);
+el('textField').onchange=()=>{selectedTextId=value('textField');refresh();};
+el('textSize').oninput=()=>{
+  const selection=el('textSize');
+  if(!selectedTextId || !selection.value || !selection.checkValidity())return;
+  textOffsets[selectedTextId]={x:0,y:0,...textOffsets[selectedTextId],size:Number(selection.value)};
+  refresh();
+};
+el('textSize').onblur=refresh;
+el('autoTextSize').onclick=()=>{
+  if(!selectedTextId || !textOffsets[selectedTextId])return;
+  delete textOffsets[selectedTextId].size;
+  refresh();
+};
 el('resetPositions').onclick=()=>{const prefix=value('design')+':';Object.keys(textOffsets).filter(key=>key.startsWith(prefix)).forEach(key=>delete textOffsets[key]);selectedTextId='';refresh();};
 el('logo').addEventListener('change',()=>{el('brand').value=brandNames[value('logo')]||el('brand').value;refresh();});
 el('qr').addEventListener('change',()=>{

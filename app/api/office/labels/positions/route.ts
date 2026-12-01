@@ -27,15 +27,17 @@ export async function POST(request: Request) {
     return json({ error: "Posiciones de plantilla inválidas." }, 400);
   }
 
-  const positions = Object.fromEntries(Object.entries(body.positions).filter(([id, point]) => {
-    const position = point as { x?: number; y?: number } | null;
-    return new RegExp(`^${design}:[a-z]+:[0-9]{1,2}$`).test(id) &&
-      position && Number.isInteger(position.x) && Number.isInteger(position.y) &&
-      Math.abs(position.x!) <= 3000 && Math.abs(position.y!) <= 3000 &&
-      (position.x !== 0 || position.y !== 0);
-  }).map(([id, point]) => {
-    const { x, y } = point as { x: number; y: number };
-    return [id, { x, y }];
+  const idPattern = new RegExp(`^${design}:[a-z]+:[0-9]{1,2}$`);
+  const positions = Object.fromEntries(Object.entries(body.positions).flatMap(([id, point]) => {
+    const position = point as { x?: number; y?: number; size?: number } | null;
+    if (!idPattern.test(id) || !position) return [];
+    const { x, y, size } = position;
+    if (typeof x !== "number" || typeof y !== "number" || !Number.isInteger(x) ||
+      !Number.isInteger(y) || Math.abs(x) > 3000 || Math.abs(y) > 3000) return [];
+    if (typeof size === "number" && Number.isInteger(size) && size >= 8 && size <= 160) {
+      return [[id, { x, y, size }]];
+    }
+    return x !== 0 || y !== 0 ? [[id, { x, y }]] : [];
   }));
 
   const { error } = await cloudDb.from("app_settings").upsert({
