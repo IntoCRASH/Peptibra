@@ -9,7 +9,7 @@ export const editorDocument = String.raw`<!doctype html>
 .back{display:inline-block;color:#8b1828;font-weight:bold;margin:0 0 13px;text-decoration:none}.back:hover{text-decoration:underline}button:disabled{opacity:.45;cursor:default}</style>
 <main><a class="back" href="/office">← Volver a la oficina</a><header><small>PEPTIBRA / ETIQUETAS DE LABORATORIO</small><h1>Plantilla para NIIMBOT M2</h1><p>Acabados para NIIMBOT M2 · Exportación a 300 dpi</p></header>
 <div class="layout"><section aria-label="Campos editables">
-<div class="library"><h2>Etiquetas guardadas</h2><div class="save-row"><input id="presetName" maxlength="100" placeholder="Nombre del producto o etiqueta"><button class="primary" id="savePreset">Guardar</button></div><small class="library-status" id="libraryStatus">Cargando biblioteca…</small><div class="preset-list" id="presetList"></div></div>
+<div class="library"><button id="newPreset" type="button">Nuevo</button><h2>Etiquetas guardadas</h2><div class="save-row"><input id="presetName" maxlength="100" placeholder="Nombre del producto o etiqueta"><button class="primary" id="savePreset">Guardar</button></div><small class="library-status" id="libraryStatus">Cargando biblioteca…</small><div class="preset-list" id="presetList"></div></div>
 <label>Diseño<select id="design"><option value="a">A · Índice</option><option value="b">B · Ficha</option><option value="c">C · Registro</option><option value="d">D · Banda de lote</option><option value="e">E · Placa de marca</option><option value="f">F · Curva de catálogo</option><option value="g">G · Ola dinámica</option><option value="h">H · Red molecular</option><option value="i">I · Clínica hexagonal</option><option value="j">J · Holográfica modular</option><option value="k">K · Serie cromática</option></select></label>
 <label>Material y ribón<select id="finish"><option value="auto">Sugerido para el diseño</option><option value="whiteBlack">Blanco · negro</option><option value="whiteSplit">Blanco · negro y rojo</option><option value="blackGold">Negro · dorado</option><option value="holoBlack">Plateado holográfico · negro</option><option value="holoSplit">Plateado holográfico · negro y rojo</option></select></label>
 <label>Logo<select id="logo"><option value="peptibra">Peptibra</option><option value="fitavenue">Fit Avenue</option><option value="monthyva">Monthyva</option><option value="mrpeptidos">Mr. Péptidos</option><option value="pepphreak">PepPhreak</option></select></label>
@@ -41,12 +41,14 @@ const value = id => el(id).value.trim();
 const dpi = 300, px = mm => Math.round(mm * dpi / 25.4);
 let qrRequest = 0, qrPending = false;
 let qrImage = null, qrMatrix = null, qrError = '', allowed = false;
-let presets = [], activePresetId = '', textOffsets = {}, textHitboxes = [], selectedTextId = '', dragState = null;
+let editorVersion = 0, presets = [], activePresetId = '', textOffsets = {}, textHitboxes = [], selectedTextId = '', dragState = null;
 const presetFields = ['design','finish','width','height','split','logo','brand','code','amount','lot','form','use','temp','note1','note2','coaUrl','qrScale'];
+const presetDefaults = Object.fromEntries(presetFields.map(id => [id, el(id).value]));
 const presetData = () => ({...Object.fromEntries(presetFields.map(id => [id, value(id)])),textPositions:JSON.stringify(textOffsets)});
 const libraryMessage = (message, warn=false) => { el('libraryStatus').textContent=message; el('libraryStatus').className='library-status'+(warn?' warn':''); };
 function drawPresets() {
   el('presetList').innerHTML='';
+  el('savePreset').textContent=activePresetId ? 'Actualizar etiqueta' : 'Guardar etiqueta nueva';
   if(!presets.length){libraryMessage('Todavía no hay etiquetas guardadas.');return;}
   libraryMessage(activePresetId ? 'Editando una etiqueta guardada. Guardar actualizará este registro.' : presets.length+' etiqueta(s) guardada(s).');
   presets.forEach(preset=>{
@@ -58,9 +60,27 @@ function drawPresets() {
     row.append(open,copy,remove); el('presetList').append(row);
   });
 }
+function newPreset(){
+  editorVersion++;
+  activePresetId='';
+  el('presetName').value='';
+  presetFields.forEach(id=>{el(id).value=presetDefaults[id];});
+  textOffsets={};
+  selectedTextId='';
+  dragState=null;
+  el('preview').classList.remove('dragging');
+  qrImage=null;
+  el('qr').value='';
+  resetQr();
+  refresh();
+  drawPresets();
+  libraryMessage('Etiqueta nueva. Escribe un nombre para guardarla.');
+  el('presetName').focus();
+}
 function openPreset(preset){
+  editorVersion++;
   activePresetId=preset.id; el('presetName').value=preset.name;
-  presetFields.forEach(id=>{if(preset.data[id]!==undefined)el(id).value=preset.data[id];});
+  presetFields.forEach(id=>{el(id).value=preset.data[id] ?? presetDefaults[id];});
   el('qrScale').value=preset.data.qrScale || el('qrScale').defaultValue;
   try{textOffsets=JSON.parse(preset.data.textPositions||'{}')||{};}catch{textOffsets={};}
   selectedTextId='';
@@ -72,9 +92,25 @@ async function loadPresets(){
 }
 async function savePreset(){
   const name=value('presetName');if(!name){libraryMessage('Escribe un nombre para guardar la etiqueta.',true);el('presetName').focus();return;}
-  el('savePreset').disabled=true;libraryMessage('Guardando…');
-  try{const response=await fetch('/api/office/labels',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:activePresetId,name,data:presetData()})}),body=await response.json();if(!response.ok)throw new Error(body.error||'No se pudo guardar.');activePresetId=body.preset.id;const index=presets.findIndex(p=>p.id===activePresetId);if(index>=0)presets[index]=body.preset;else presets.unshift(body.preset);drawPresets();libraryMessage('Etiqueta guardada correctamente.');}
-  catch(error){libraryMessage(error.message||'No se pudo guardar.',true);}finally{el('savePreset').disabled=false;}
+  const id=activePresetId, version=editorVersion;
+  const previous=presets.find(preset=>preset.id===id);
+  if(id && !confirm('¿Actualizar la etiqueta guardada “'+(previous?.name || name)+'”?')) return;
+  el('savePreset').disabled=true;
+  libraryMessage('Guardando…');
+  try {
+    const response=await fetch('/api/office/labels',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id,name,data:presetData()})});
+    const body=await response.json();
+    if(!response.ok)throw new Error(body.error||'No se pudo guardar.');
+    const index=presets.findIndex(preset=>preset.id===body.preset.id);
+    if(index>=0)presets[index]=body.preset;else presets.unshift(body.preset);
+    if(version===editorVersion)activePresetId=body.preset.id;
+    drawPresets();
+    if(version===editorVersion)libraryMessage('Etiqueta guardada correctamente.');
+  } catch(error) {
+    if(version===editorVersion)libraryMessage(error.message||'No se pudo guardar.',true);
+  } finally {
+    el('savePreset').disabled=false;
+  }
 }
 async function removePreset(preset){
   if(!confirm('¿Eliminar la etiqueta guardada “'+preset.name+'”?'))return;
@@ -187,17 +223,20 @@ function render(canvas, mono = false, showGuide = false) {
   const code = value('code'), brand = value('brand'), amount = value('amount');
   const stroke = Math.max(2,Math.round(3*scale));
   const notes = (x,w,first,second,ink) => {
-    type(value('note1'),x,y(first),17,w,ink);
-    type(value('note2'),x,y(second),17,w,ink);
+    type(value('note1'),x+w,y(first),15,w,ink,700,'Arial','right');
+    type(value('note2'),x+w,y(second),15,w,ink,700,'Arial','right');
   };
-  const completeDetails = (x,w,ink,accent) => {
-    line(x,y(.585),w,2,ink);
+  const completeDetails = (x,w,ink,accent,divider=true) => {
+    if (divider) line(x,y(.585),w,2,ink);
     type(lot,x,y(.655),15,w*.52,ink,700,'Consolas');
     type(value('temp'),x+w,y(.655),15,w*.43,accent,800,'Arial','right');
-    type(value('form'),x,y(.75),15,w,ink);
-    type(value('use'),x,y(.835),14,w,ink,900);
-    type(value('note1'),x,y(.935),13,w*.48,accent,700);
-    type(value('note2'),x+w,y(.935),13,w*.48,accent,700,'Arial','right');
+    ctx.font='700 13px Arial';
+    const noteWidth=Math.max(ctx.measureText(value('note1')).width,ctx.measureText(value('note2')).width);
+    ctx.font='900 13px Arial';
+    const separateRows=noteWidth>w*.49 || ctx.measureText(value('use')).width>w*.48;
+    type(value('form'),x,y(separateRows ? .725 : .755),15,w,ink);
+    type(value('use'),x,y(separateRows ? .805 : .875),19,separateRows ? w : w*.48,ink,900);
+    notes(separateRows ? x : x+w*.51,separateRows ? w : w*.49,separateRows ? .90 : .86,.97,accent);
   };
   function drawQr(x, top, size) {
     ctx.fillStyle=finish.gold ? k : paper;
@@ -289,7 +328,7 @@ function render(canvas, mono = false, showGuide = false) {
     if(!hasQr()) {
       type(value('lot') ? 'LOT' : '',L,y(.50),17,left,k);
       type(value('lot'),L,y(.63),21,left,k,700,'Consolas');
-      type(value('use'),L,y(.84),17,left,k);
+      type(value('use'),L,y(.86),20,left,k);
       return;
     }
     const qy=y(.41), q=qrSize(Math.min(left*.51,(H-2*edge)*.48),left*.65,qy);
@@ -298,9 +337,9 @@ function render(canvas, mono = false, showGuide = false) {
     type(value('lot'),L,y(.62),21,meta,k,700,'Consolas');
     const use=value('use'), lastSpace=use.lastIndexOf(' ');
     if(lastSpace>0 && use.length>10) {
-      type(use.slice(0,lastSpace),L,y(.80),17,meta,k);
-      type(use.slice(lastSpace+1),L,y(.92),17,meta,k);
-    } else type(use,L,y(.86),17,meta,k);
+      type(use.slice(0,lastSpace),L,y(.80),20,meta,k);
+      type(use.slice(lastSpace+1),L,y(.92),20,meta,k);
+    } else type(use,L,y(.88),20,meta,k);
     drawQr(qx,qy,q);
   }
   if (d === 'a') {
@@ -329,7 +368,7 @@ function render(canvas, mono = false, showGuide = false) {
       type(value('form'),L,y(.54),19,left,k);
       type(lot,L,y(.717),23,left,k,700,'Consolas');
       line(L,y(.81),left,stroke,k);
-      type(value('use'),L,y(.92),18,left,k);
+      type(value('use'),L,y(.92),20,left,k);
     }
     // El marco de la ficha mantiene el compuesto exactamente centrado entre
     // sus bordes superior e inferior, incluso cuando el nombre es largo.
@@ -361,9 +400,8 @@ function render(canvas, mono = false, showGuide = false) {
     type(lot,edge,y(.697),15,content*.49,k,700,'Consolas');
     type(value('temp'),end,y(.697),15,content*.49,k,800,'Arial','right');
     type(value('form'),edge,y(.78),15,content*.58,k);
-    type(value('use'),end,y(.78),14,content*.40,k,800,'Arial','right');
-    type(value('note1'),edge,y(.90),14,content*.49,k);
-    type(value('note2'),end,y(.90),14,content*.49,k,700,'Arial','right');
+    type(value('use'),edge,y(.89),19,content*.48,k,900);
+    notes(edge+content*.51,content*.49,.86,.96,k);
     if (q) drawQr(qx,qy,q);
   } else if (d === 'g') {
     const full = W-2*edge, qy = y(.37);
@@ -398,26 +436,30 @@ function render(canvas, mono = false, showGuide = false) {
     type(code,textX,y(.32),47,textWidth,k,900);
     type(amount,textX,y(.49),24,textWidth,k,800);
     completeDetails(textX,textWidth,k,k);
+    const symbolSpace = q ? qy : H;
+    const symbolSize = Math.min(panel*.42,symbolSpace*.62);
+    symbol((panel-symbolSize)/2,(symbolSpace-symbolSize)/2,symbolSize,paper);
     if (q) drawQr((panel-q)/2,qy,q);
   } else if (d === 'i') {
     const full = W-2*edge, qy = y(.10);
     const q = hasQr() ? qrSize(Math.min(full*.22,(H-2*edge)*.45),Math.min(full*.32,y(.59)-qy,finish.split ? right : full),qy) : 0;
-    const titleWidth = full - (q ? q+unit : 0), cx = edge+titleWidth/2;
+    const titleWidth = full - (q ? q+unit : 0);
+    const markWidth = titleWidth*.42, textWidth = titleWidth-markWidth-unit;
+    const textCenter = edge+markWidth+unit+textWidth/2;
     const corner = Math.min(unit,px(1.3));
     line(edge,y(.025),titleWidth,2,k);
     line(edge,y(.025),2,corner,k);
     line(edge+titleWidth,y(.025),2,corner,k);
-    brandLockup(cx-titleWidth*.27,y(.075),titleWidth*.54,y(.21)-y(.075),k);
-    type(code,cx,y(.35),48,titleWidth,k,900,'Arial','center');
-    type(amount,cx,y(.51),22,titleWidth,k,800,'Arial','center');
+    brandLockup(edge,y(.21),markWidth,y(.39)-y(.21),k);
+    type(code,textCenter,y(.27),43,textWidth,k,900,'Arial','center');
+    type(amount,textCenter,y(.46),22,textWidth,k,800,'Arial','center');
     line(edge,y(.62),full,y(1)-y(.62),k);
     const pad=px(.65), footer=full-2*pad;
     type(lot,edge+pad,y(.70),15,footer*.46,paper,700,'Consolas');
     type(value('temp'),W-edge-pad,y(.70),15,footer*.50,paper,800,'Arial','right');
     type(value('form'),edge+pad,y(.81),15,footer*.58,paper);
-    type(value('use'),W-edge-pad,y(.81),14,footer*.40,paper,800,'Arial','right');
-    type(value('note1'),edge+pad,y(.93),14,footer*.49,paper);
-    type(value('note2'),W-edge-pad,y(.93),14,footer*.49,paper,700,'Arial','right');
+    type(value('use'),edge+pad,y(.93),19,footer*.48,paper,900);
+    notes(edge+pad+footer*.51,footer*.49,.82,.94,paper);
     if (q) drawQr(W-edge-q,qy,q);
   } else if (d === 'j') {
     const full = W-2*edge, qy=y(.39);
@@ -433,9 +475,8 @@ function render(canvas, mono = false, showGuide = false) {
     }
     type(code,edge,y(.23),49,content,paper,900);
     type(amount,edge,y(.40),24,content,paper,800);
-    line(rail,y(.025),2,y(.93)-y(.025),k);
     brandLockup(rail+trim,y(.12),railWidth-trim,y(.28)-y(.12),k);
-    completeDetails(edge,content,k,r);
+    completeDetails(edge,content,k,r,false);
     if (q) drawQr(rail+(railWidth-q)/2,qy,q);
   } else if (d === 'k') {
     const full=W-2*edge, qy=y(.44);
@@ -460,9 +501,9 @@ function render(canvas, mono = false, showGuide = false) {
     type(value('lot'),L,y(.65),20,meta,k,700,'Consolas');
     const legend=value('use'), space=legend.lastIndexOf(' ');
     if(space>0 && legend.length>10) {
-      type(legend.slice(0,space),L,y(.80),17,meta,k);
-      type(legend.slice(space+1),L,y(.92),17,meta,k);
-    } else type(legend,L,y(.86),17,meta,k);
+      type(legend.slice(0,space),L,y(.80),20,meta,k);
+      type(legend.slice(space+1),L,y(.92),20,meta,k);
+    } else type(legend,L,y(.88),20,meta,k);
     if (q) drawQr(qx,qy,q);
     if(d==='d') {
       type(code,R,y(.17),53,right,r,900);
@@ -596,13 +637,14 @@ el('qr').addEventListener('change',()=>{
   const file=el('qr').files[0]; qrImage=null;
   if(!file){refresh();return;}
   const uri=URL.createObjectURL(file), img=new Image();
-  img.onload=()=>{URL.revokeObjectURL(uri); if(img.width!==img.height){el('qr').value='';refresh();el('status').textContent+=' · Usa un QR cuadrado.';return;}el('coaUrl').value='';resetQr();qrImage=img;refresh();};
-  img.onerror=()=>{URL.revokeObjectURL(uri);refresh();el('status').textContent+=' · No se pudo abrir el PNG.';};
+  img.onload=()=>{URL.revokeObjectURL(uri); if(el('qr').files[0]!==file)return; if(img.width!==img.height){el('qr').value='';refresh();el('status').textContent+=' · Usa un QR cuadrado.';return;}el('coaUrl').value='';resetQr();qrImage=img;refresh();};
+  img.onerror=()=>{URL.revokeObjectURL(uri);if(el('qr').files[0]!==file)return;refresh();el('status').textContent+=' · No se pudo abrir el PNG.';};
   img.src=uri;
 });
 el('download').onclick=()=>download(true);
 el('color').onclick=()=>download(false);
 el('savePreset').onclick=savePreset;
+el('newPreset').onclick=newPreset;
 refresh();
 loadPresets();
 </script></html>`;
