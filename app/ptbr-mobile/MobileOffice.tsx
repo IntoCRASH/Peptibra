@@ -33,8 +33,14 @@ const isInvoicePending = (invoice: Row) => {
   const status = String(invoice.status || "").trim().toLocaleLowerCase("es");
   return Number(invoice.balance || 0) > 0.005 && !["pagada", "cancelada", "anulada", "eliminada"].includes(status);
 };
-const TrashIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
-const BellIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+type OfficeIconName = "home" | "cart" | "inventory" | "document" | "cash" | "more" | "clients" | "loyalty" |
+  "payment" | "transfer" | "expense" | "labels" | "team" | "truck" | "gift" | "audit" | "settings" | "bell" | "trash" | "check";
+
+function OfficeIcon({ name }: { name: OfficeIconName }) {
+  return <img className="office-icon" src={`/icons/office/${name}.webp`} width={112} height={112} alt="" aria-hidden="true" />;
+}
+const TrashIcon = () => <OfficeIcon name="trash" />;
+const BellIcon = () => <OfficeIcon name="bell" />;
 
 export default function MobileOffice({
   userName,
@@ -269,15 +275,15 @@ export default function MobileOffice({
         </div>
         {(
           [
-            ["home", "⌂", "Inicio"],
-            ["sales", "▱", "Vender"],
-            ["inventory", "□", "Productos"],
-            ["protocols", "⌁", "Protocolos"],
-            ["cash", "▣", "Caja"],
-            ["more", "•••", "Más"],
-            ["clients", "○", "Clientes"],
-            ["loyalty", "♥", "Lealtad"],
-          ] as [View, string, string][]
+            ["home", "home", "Inicio"],
+            ["sales", "cart", "Vender"],
+            ["inventory", "inventory", "Productos"],
+            ["protocols", "document", "Protocolos"],
+            ["cash", "cash", "Caja"],
+            ["more", "more", "Más"],
+            ["clients", "clients", "Clientes"],
+            ["loyalty", "loyalty", "Lealtad"],
+          ] as [View, OfficeIconName, string][]
         )
           .filter(
             ([id]) =>
@@ -295,7 +301,7 @@ export default function MobileOffice({
               aria-current={safeView === id ? "page" : undefined}
               onClick={() => { if (id === "sales") setSalesFilter("all"); setView(id); }}
             >
-              <i aria-hidden="true">{icon}</i>
+              <i className="office-icon-frame"><OfficeIcon name={icon} /></i>
               <span>{label}</span>
             </button>
           ))}
@@ -396,7 +402,7 @@ export default function MobileOffice({
         </div>
         <div className={`flow-actions ${!isAdmin ? "seller" : ""}`}>
           <FlowAction
-            icon="▱"
+            icon="cart"
             title="Vender"
             hint="Crear una factura"
             tone="rose"
@@ -405,28 +411,28 @@ export default function MobileOffice({
           {isAdmin ? (
             <>
               <FlowAction
-                icon="▣"
+                icon="payment"
                 title="Cobrar"
                 hint="Registrar un pago"
                 tone="sage"
                 action={() => { setSalesFilter("pending"); setView("sales"); }}
               />
               <FlowAction
-                icon="⇄"
+                icon="transfer"
                 title="Mover inventario"
                 hint="Asignar o ajustar"
                 tone="blue"
                 action={() => setView("inventory")}
               />
               <FlowAction
-                icon="▤"
+                icon="expense"
                 title="Registrar gasto"
                 hint="Anotar una salida"
                 tone="amber"
                 action={() => setModal("Movimiento de caja")}
               />
               <FlowAction
-                icon="▧"
+                icon="labels"
                 title="Etiquetas de laboratorio"
                 hint="Diseñar y descargar para NIIMBOT"
                 tone="rose"
@@ -435,8 +441,8 @@ export default function MobileOffice({
             </>
           ) : (
             <>
-              <FlowAction icon="▣" title="Cobrar" hint="Registrar un pago" tone="sage" action={() => { setSalesFilter("pending"); setView("sales"); }} />
-              {isSeller && <FlowAction icon="↑" title="Pagar" hint="Pagar a Peptibra" tone="blue" action={() => setModal("Pagar a Peptibra")} />}
+              <FlowAction icon="payment" title="Cobrar" hint="Registrar un pago" tone="sage" action={() => { setSalesFilter("pending"); setView("sales"); }} />
+              {isSeller && <FlowAction icon="payment" title="Pagar" hint="Pagar a Peptibra" tone="blue" action={() => setModal("Pagar a Peptibra")} />}
             </>
           )}
         </div>
@@ -475,7 +481,7 @@ export default function MobileOffice({
         <div className="resolve-list">
           {isAdmin && pendingRemittances.length > 0 && (
             <button onClick={() => setView("cash")}>
-              <i>↑</i>
+              <i className="office-icon-frame"><OfficeIcon name="payment" /></i>
               <span>
                 <b>{pendingRemittances.length} pago(s) a Peptibra por confirmar</b>
                 <small>{money(pendingRemittances.reduce((sum, item) => sum + Number(item.amount || 0), 0))} notificado</small>
@@ -485,7 +491,7 @@ export default function MobileOffice({
           )}
           {pendingInvoices.length ? (
             <button onClick={() => { setSalesFilter("pending"); setView("sales"); }}>
-              <i>▤</i>
+              <i className="office-icon-frame"><OfficeIcon name="document" /></i>
               <span>
                 <b>{pendingInvoices.length} factura(s) por cobrar</b>
                 <small>
@@ -497,7 +503,7 @@ export default function MobileOffice({
             </button>
           ) : (
             <button>
-              <i>✓</i>
+              <i className="office-icon-frame"><OfficeIcon name="check" /></i>
               <span>
                 <b>Todo cobrado por ahora</b>
                 <small>No hay facturas pendientes</small>
@@ -506,7 +512,7 @@ export default function MobileOffice({
           )}
           {lowStock ? (
               <button onClick={() => setView("inventory")}>
-                <i>□</i>
+                <i className="office-icon-frame"><OfficeIcon name="inventory" /></i>
                 <span>
                   <b>{lowStock} producto(s) necesitan atención</b>
                   <small>Inventario en cero o negativo</small>
@@ -515,7 +521,7 @@ export default function MobileOffice({
               </button>
             ) : (
               <button>
-                <i>✓</i>
+                <i className="office-icon-frame"><OfficeIcon name="check" /></i>
                 <span>
                   <b>Inventario sin alertas</b>
                   <small>Todo está disponible</small>
@@ -555,7 +561,7 @@ export default function MobileOffice({
     const read=(key:string)=>saveNotificationReads([...notificationReads,key]);
     return <section className="notification-center">
       <header><div><small>CENTRO DE SEGUIMIENTO</small><h3>{unreadNotifications.length} pendiente(s) por leer</h3></div>{unreadNotifications.length>0&&<button type="button" onClick={()=>saveNotificationReads([...notificationReads,...notifications.map(item=>item.key)])}>Marcar todas como leídas</button>}</header>
-      <div>{notifications.length?notifications.map(item=><article className={`${item.urgent?"urgent ":""}${notificationReads.includes(item.key)?"read":"unread"}`} key={item.key}><i>{item.kind==="cobro"?(item.urgent?"🔔":"$"):item.kind==="venta-equipo"?"🏆":"↻"}</i><div><small>{item.kind==="cobro"?"COBRO":item.kind==="venta-equipo"?"LOGRO DEL EQUIPO":"SEGUIMIENTO 30 DÍAS"}</small><b>{item.title}</b><p>{item.detail}</p><span>{item.meta}</span></div><aside>{!notificationReads.includes(item.key)&&<button type="button" onClick={()=>read(item.key)}>Marcar leída</button>}<button type="button" className="primary" onClick={()=>{read(item.key);if(item.kind==="cobro"||item.kind==="venta-equipo"){setSelected(item.invoice);setModal("Detalle de factura")}else if(item.client){setSelected(item.client);setModal("Ficha del cliente")}}}>{item.kind==="seguimiento"?"Ver cliente":"Ver factura"}</button><button type="button" className="trash-button" title="Eliminar notificación" aria-label="Eliminar notificación" onClick={()=>dismissNotification(item.key)}><TrashIcon/></button></aside></article>):<div className="notification-empty"><i>✓</i><b>Todo está al día</b><p>No hay cobros ni seguimientos pendientes.</p></div>}</div>
+      <div>{notifications.length?notifications.map(item=><article className={`${item.urgent?"urgent ":""}${notificationReads.includes(item.key)?"read":"unread"}`} key={item.key}><i className="office-icon-frame"><OfficeIcon name={item.kind==="cobro"?(item.urgent?"bell":"payment"):item.kind==="venta-equipo"?"gift":"clients"}/></i><div><small>{item.kind==="cobro"?"COBRO":item.kind==="venta-equipo"?"LOGRO DEL EQUIPO":"SEGUIMIENTO 30 DÍAS"}</small><b>{item.title}</b><p>{item.detail}</p><span>{item.meta}</span></div><aside>{!notificationReads.includes(item.key)&&<button type="button" onClick={()=>read(item.key)}>Marcar leída</button>}<button type="button" className="primary" onClick={()=>{read(item.key);if(item.kind==="cobro"||item.kind==="venta-equipo"){setSelected(item.invoice);setModal("Detalle de factura")}else if(item.client){setSelected(item.client);setModal("Ficha del cliente")}}}>{item.kind==="seguimiento"?"Ver cliente":"Ver factura"}</button><button type="button" className="trash-button" title="Eliminar notificación" aria-label="Eliminar notificación" onClick={()=>dismissNotification(item.key)}><TrashIcon/></button></aside></article>):<div className="notification-empty"><i className="office-icon-frame"><OfficeIcon name="check" /></i><b>Todo está al día</b><p>No hay cobros ni seguimientos pendientes.</p></div>}</div>
     </section>
   }
   function Sales() {
@@ -1221,42 +1227,49 @@ export default function MobileOffice({
       <>
         <PageHead eyebrow="HERRAMIENTAS" title="Más módulos" />
         <div className="phone-module-links" aria-label="Secciones de la oficina">
-          <FlowAction icon="▣" title="Caja" hint="Ingresos y gastos" tone="sage" action={() => setView("cash")} />
-          <FlowAction icon="⌁" title="Protocolos" hint="Ver documentos" tone="blue" action={() => setView("protocols")} />
-          <FlowAction icon="♥" title="Lealtad" hint="Ver recompensas" tone="rose" action={() => setView("loyalty")} />
+          <FlowAction icon="cash" title="Caja" hint="Ingresos y gastos" tone="sage" action={() => setView("cash")} />
+          <FlowAction icon="document" title="Protocolos" hint="Ver documentos" tone="blue" action={() => setView("protocols")} />
+          <FlowAction icon="loyalty" title="Lealtad" hint="Ver recompensas" tone="rose" action={() => setView("loyalty")} />
         </div>
         <div className="more-grid">
           <Module
+            icon="team"
             title="Equipo"
             count={team.length}
             action={() => setModal("Nuevo integrante")}
           />
           <Module
+            icon="truck"
             title="Proveedores"
             count={suppliers.length}
             action={() => setModal("Nuevo proveedor")}
           />
           <Module
+            icon="cart"
             title="Compras"
             count={purchases.length}
             action={() => setModal("Nueva compra")}
           />
           <Module
+            icon="gift"
             title="Retiros / promoción"
             count={internalWithdrawals.length}
             action={() => setModal("Nuevo retiro")}
           />
           <Module
+            icon="inventory"
             title="BAC Lab"
             count={0}
             action={() => setModal("BAC Lab")}
           />
           <Module
+            icon="audit"
             title="Auditoría"
             count={auditLog.length}
             action={() => setModal("Auditoría")}
           />
           <Module
+            icon="settings"
             title="Configuración"
             count={0}
             action={() =>
@@ -2729,7 +2742,7 @@ function FlowAction({
   tone,
   action,
 }: {
-  icon: string;
+  icon: OfficeIconName;
   title: string;
   hint: string;
   tone: string;
@@ -2737,7 +2750,7 @@ function FlowAction({
 }) {
   return (
     <button className={tone} onClick={action}>
-      <i>{icon}</i>
+      <i className="office-icon-frame"><OfficeIcon name={icon} /></i>
       <b>{title}</b>
       <span>{hint}</span>
       <em>›</em>
@@ -2774,17 +2787,19 @@ function ListTitle({ title, action }: { title: string; action?: () => void }) {
   );
 }
 function Module({
+  icon,
   title,
   count,
   action,
 }: {
+  icon: OfficeIconName;
   title: string;
   count: number;
   action: () => void;
 }) {
   return (
     <button onClick={action}>
-      <i>{title.slice(0, 1)}</i>
+      <i className="office-icon-frame"><OfficeIcon name={icon} /></i>
       <b>{title}</b>
       <span>{count ? `${count} registros` : "Abrir"}</span>
     </button>
