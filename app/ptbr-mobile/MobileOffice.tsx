@@ -257,7 +257,7 @@ export default function MobileOffice({
           <More />
         )}
       </section>
-      <nav className={`mobile-nav role-${role}`}>
+      <nav className={`mobile-nav role-${role}`} aria-label="Menú principal">
         <div className="desktop-brand" aria-label="Peptibra">
           <Image
             src="/brand/peptibra-logo-light.svg"
@@ -289,10 +289,13 @@ export default function MobileOffice({
           .map(([id, icon, label]) => (
             <button
               key={id}
+              type="button"
               className={view === id ? "active" : ""}
+              data-view={id}
+              aria-current={safeView === id ? "page" : undefined}
               onClick={() => { if (id === "sales") setSalesFilter("all"); setView(id); }}
             >
-              <i>{icon}</i>
+              <i aria-hidden="true">{icon}</i>
               <span>{label}</span>
             </button>
           ))}
@@ -1217,6 +1220,11 @@ export default function MobileOffice({
     return (
       <>
         <PageHead eyebrow="HERRAMIENTAS" title="Más módulos" />
+        <div className="phone-module-links" aria-label="Secciones de la oficina">
+          <FlowAction icon="▣" title="Caja" hint="Ingresos y gastos" tone="sage" action={() => setView("cash")} />
+          <FlowAction icon="⌁" title="Protocolos" hint="Ver documentos" tone="blue" action={() => setView("protocols")} />
+          <FlowAction icon="♥" title="Lealtad" hint="Ver recompensas" tone="rose" action={() => setView("loyalty")} />
+        </div>
         <div className="more-grid">
           <Module
             title="Equipo"
