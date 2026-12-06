@@ -392,7 +392,7 @@
   .mobile-office .more-grid i.office-icon-frame { width: 46px; height: 46px; }
 }
 
-.sales-period > .invoice-period-controls { display: grid; gap: 8px; min-width: min(235px, 100%); }
+:is(.sales-period, .dashboard-period) > .invoice-period-controls { display: grid; gap: 8px; min-width: min(235px, 100%); }
 .invoice-period-controls select {
   display: block;
   width: 100%;
@@ -408,6 +408,6 @@
 .invoice-date-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .invoice-date-pair input { width: 100%; min-width: 0; }
 @media (max-width: 600px) {
-  .sales-period { flex-direction: column; align-items: stretch; gap: 12px; }
+  :is(.sales-period, .dashboard-period) { flex-direction: column; align-items: stretch; gap: 12px; }
   .invoice-period-controls select { min-height: 44px; font-size: 16px; }
 }

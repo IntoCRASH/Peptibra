@@ -216,6 +216,40 @@ export default function MobileOffice({
             )
           ? "home"
           : view;
+  const today = businessDateFormatter.format(new Date());
+  const invalidRange = invoicePeriod === "custom" && (!invoiceFrom || !invoiceTo || invoiceFrom > invoiceTo);
+  const rangeStart = invoicePeriod === "custom" ? invoiceFrom
+    : invoicePeriod === "year" ? today.slice(0, 4) + "-01-01"
+    : invoicePeriod === "quarter" || invoicePeriod === "halfYear" ? previousMonthStart(today, invoicePeriod === "quarter" ? 2 : 5) : "";
+  const rangeEnd = invoicePeriod === "custom" ? invoiceTo : today;
+  const periodInvoices = invoices.filter(invoice => {
+    if (invoicePeriod === "all") return true;
+    if (invoicePeriod === "month") return rowMonth(invoice) === reportMonth;
+    const date = rowDate(invoice);
+    return !invalidRange && date >= rangeStart && date <= rangeEnd;
+  });
+  const visibleInvoices = salesFilter === "pending" ? periodInvoices.filter(isInvoicePending) : periodInvoices;
+  const periodLabel = invoicePeriod === "month"
+    ? new Intl.DateTimeFormat("es-DO", { month: "long", year: "numeric" }).format(new Date(`${reportMonth}-01T12:00:00`))
+    : invoicePeriods[invoicePeriod];
+  const dateLabel = (date: string) => date.split("-").reverse().join("/");
+  const periodTotal = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
+  const periodPaid = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.paid || 0), 0);
+  const periodPending = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.balance || 0), 0);
+  const periodControls = (
+    <div className="invoice-period-controls">
+      <label>Período<select value={invoicePeriod} onChange={event=>setInvoicePeriod(event.target.value as InvoicePeriod)}>
+        {Object.entries(invoicePeriods).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select></label>
+      {invoicePeriod === "month" && <label>Mes y año<input type="month" value={reportMonth} onChange={event=>setReportMonth(event.target.value||today.slice(0, 7))}/></label>}
+      {invoicePeriod === "custom" && <div className="invoice-date-pair">
+        <label>Desde<input type="date" value={invoiceFrom} onChange={event=>setInvoiceFrom(event.target.value)}/></label>
+        <label>Hasta<input type="date" value={invoiceTo} onChange={event=>setInvoiceTo(event.target.value)}/></label>
+      </div>}
+      {invalidRange ? <span role="status">Elige dos fechas y asegúrate de que Desde sea anterior o igual a Hasta.</span>
+        : rangeStart && <span>{dateLabel(rangeStart)} – {dateLabel(rangeEnd)}</span>}
+    </div>
+  );
   return (
     <main className="mobile-office">
       <header className="mobile-top">
@@ -389,25 +423,16 @@ export default function MobileOffice({
   );
 
   function Home() {
-    const currentMonth = currentMonthValue(),
-      monthInvoices = invoices.filter((invoice) => rowMonth(invoice) === reportMonth),
-      monthInvoiceIds = new Set(monthInvoices.map((invoice) => Number(invoice.id))),
-      monthSales = monthInvoices.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0),
-      monthCollected = monthInvoices.reduce((sum, invoice) => sum + Number(invoice.paid || 0), 0),
-      monthPending = monthInvoices.reduce((sum, invoice) => sum + Number(invoice.balance || 0), 0),
-      monthUnits = invoiceItems
-        .filter((item) => monthInvoiceIds.has(Number(item.invoice_id)))
-        .reduce((sum, item) => sum + Number(item.quantity || 0), 0),
-      monthLabel = new Intl.DateTimeFormat("es-DO", { month: "long", year: "numeric" }).format(
-        new Date(`${reportMonth}-01T12:00:00`),
-      ),
+    const periodInvoiceIds = new Set(periodInvoices.map(invoice => Number(invoice.id))),
+      periodItems = invoiceItems.filter(item => periodInvoiceIds.has(Number(item.invoice_id))),
+      periodUnits = periodItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
       lowStock = products.filter((p) => stock(p.id) <= 0).length,
       pendingInvoices = invoices.filter(isInvoicePending),
       overdueInvoices = pendingInvoices.filter(isInvoiceOverdue),
       allPending = pendingInvoices.reduce((sum, invoice) => sum + Number(invoice.balance || 0), 0),
       pendingRemittances = cash.filter((m) => String(m.category) === "Pago a Peptibra pendiente"),
-      monthProductUnits = invoiceItems.filter(item=>monthInvoiceIds.has(Number(item.invoice_id))).reduce((totals,item)=>{const productId=Number(item.product_id);totals.set(productId,(totals.get(productId)||0)+Number(item.quantity||0));return totals},new Map<number,number>()),
-      topProducts=[...monthProductUnits.entries()].map(([productId,units])=>{const product=products.find(item=>Number(item.id)===productId);return{productId,units,name:String(product?.name||"Producto"),concentration:String(product?.concentration||"")}}).sort((a,b)=>b.units-a.units||`${a.name} ${a.concentration}`.localeCompare(`${b.name} ${b.concentration}`,"es")).slice(0,5),
+      periodProductUnits = periodItems.reduce((totals,item)=>{const productId=Number(item.product_id);totals.set(productId,(totals.get(productId)||0)+Number(item.quantity||0));return totals},new Map<number,number>()),
+      topProducts=[...periodProductUnits.entries()].map(([productId,units])=>{const product=products.find(item=>Number(item.id)===productId);return{productId,units,name:String(product?.name||"Producto"),concentration:String(product?.concentration||"")}}).sort((a,b)=>b.units-a.units||`${a.name} ${a.concentration}`.localeCompare(`${b.name} ${b.concentration}`,"es")).slice(0,5),
       maxProductUnits=Math.max(1,...topProducts.map(item=>item.units));
     return (
       <>
@@ -465,24 +490,16 @@ export default function MobileOffice({
         <section className="dashboard-period" aria-label="Período del resumen de ventas">
           <div>
             <small>RESUMEN DE VENTAS</small>
-            <b>{monthLabel}</b>
-            <span>{monthInvoices.length} factura(s) en el período</span>
+            <b>{periodLabel}</b>
+            <span>{periodInvoices.length} factura(s) en el período</span>
           </div>
-          <label>
-            Consultar mes
-            <input
-              type="month"
-              value={reportMonth}
-              max={currentMonth}
-              onChange={(event) => setReportMonth(event.target.value || currentMonth)}
-            />
-          </label>
+          {periodControls}
         </section>
         <div className={`flow-strip ${!isAdmin ? "team" : ""}`}>
-          <Card label={isAdmin ? "Ventas del mes" : "Mis ventas del mes"} value={money(monthSales)} tone="green" />
-          <Card label="Cobrado de esas facturas" value={money(monthCollected)} tone="blue" />
-          <Card label="Por cobrar del mes" value={money(monthPending)} tone="amber" />
-          <Card label={isAdmin ? "Unidades del mes" : "Mis unidades del mes"} value={String(monthUnits)} tone="rose" />
+          <Card label={isAdmin ? "Ventas del período" : "Mis ventas del período"} value={money(periodTotal)} tone="green" />
+          <Card label="Cobrado de esas facturas" value={money(periodPaid)} tone="blue" />
+          <Card label="Por cobrar del período" value={money(periodPending)} tone="amber" />
+          <Card label={isAdmin ? "Unidades del período" : "Mis unidades del período"} value={String(periodUnits)} tone="rose" />
         </div>
         <div className="dashboard-current-state">
           <span><small>Caja actual</small><b>{money(cashTotal)}</b></span>
@@ -490,8 +507,8 @@ export default function MobileOffice({
           {!isAdmin && <span><small>Mis comisiones acumuladas</small><b>{money(access.commissionTotal)}</b></span>}
         </div>
         <section className="top-products-panel">
-          <header><div><small>DESEMPEÑO DEL PERÍODO</small><h2>Productos más vendidos</h2></div><span>{monthLabel}</span></header>
-          {topProducts.length?<div>{topProducts.map((item,index)=><article key={item.productId}><b>{String(index+1).padStart(2,"0")}</b><div><span>{item.name}</span><small>{item.concentration||"Presentación general"}</small><i><em style={{width:`${Math.max(8,item.units/maxProductUnits*100)}%`}}/></i></div><strong>{item.units}<small> unidad{item.units===1?"":"es"}</small></strong></article>)}</div>:<p>No hay productos facturados en este mes.</p>}
+          <header><div><small>DESEMPEÑO DEL PERÍODO</small><h2>Productos más vendidos</h2></div><span>{periodLabel}</span></header>
+          {topProducts.length?<div>{topProducts.map((item,index)=><article key={item.productId}><b>{String(index+1).padStart(2,"0")}</b><div><span>{item.name}</span><small>{item.concentration||"Presentación general"}</small><i><em style={{width:`${Math.max(8,item.units/maxProductUnits*100)}%`}}/></i></div><strong>{item.units}<small> unidad{item.units===1?"":"es"}</small></strong></article>)}</div>:<p>No hay productos facturados en este período.</p>}
         </section>
         <ListTitle title="Para resolver" action={() => { setSalesFilter("pending"); setView("sales"); }} />
         <div className="resolve-list">
@@ -545,9 +562,9 @@ export default function MobileOffice({
               </button>
             )}
         </div>
-        <ListTitle title={`Facturas de ${monthLabel}`} action={() => { setInvoicePeriod("month"); setSalesFilter("all"); setView("sales"); }} />
+        <ListTitle title="Facturas del período" action={() => { setSalesFilter("all"); setView("sales"); }} />
         <div className="mobile-list recent-flow">
-          {monthInvoices.slice(0, 4).map((i) => (
+          {periodInvoices.slice(0, 4).map((i) => (
             <article
               key={String(i.id)}
               onClick={() => {
@@ -568,7 +585,7 @@ export default function MobileOffice({
               </div>
             </article>
           ))}
-          {!monthInvoices.length && <div className="empty-state">No hay facturas registradas en {monthLabel}.</div>}
+          {!periodInvoices.length && <div className="empty-state">No hay facturas en este período.</div>}
         </div>
       </>
     );
@@ -581,26 +598,6 @@ export default function MobileOffice({
     </section>
   }
   function Sales() {
-    const today = businessDateFormatter.format(new Date());
-    const invalidRange = invoicePeriod === "custom" && (!invoiceFrom || !invoiceTo || invoiceFrom > invoiceTo);
-    const rangeStart = invoicePeriod === "custom" ? invoiceFrom
-      : invoicePeriod === "year" ? today.slice(0, 4) + "-01-01"
-      : invoicePeriod === "quarter" || invoicePeriod === "halfYear" ? previousMonthStart(today, invoicePeriod === "quarter" ? 2 : 5) : "";
-    const rangeEnd = invoicePeriod === "custom" ? invoiceTo : today;
-    const periodInvoices = invoices.filter(invoice => {
-      if (invoicePeriod === "all") return true;
-      if (invoicePeriod === "month") return rowMonth(invoice) === reportMonth;
-      const date = rowDate(invoice);
-      return !invalidRange && date >= rangeStart && date <= rangeEnd;
-    });
-    const visibleInvoices = salesFilter === "pending" ? periodInvoices.filter(isInvoicePending) : periodInvoices;
-    const periodLabel = invoicePeriod === "month"
-      ? new Intl.DateTimeFormat("es-DO", { month: "long", year: "numeric" }).format(new Date(`${reportMonth}-01T12:00:00`))
-      : invoicePeriods[invoicePeriod];
-    const dateLabel = (date: string) => date.split("-").reverse().join("/");
-    const periodTotal = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
-    const periodPaid = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.paid || 0), 0);
-    const periodPending = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.balance || 0), 0);
     const visibleIds=visibleInvoices.map(invoice=>Number(invoice.id)),allVisibleSelected=visibleIds.length>0&&visibleIds.every(id=>selectedDeliveryInvoices.includes(id));
     const toggleInvoice=(id:number)=>setSelectedDeliveryInvoices(current=>current.includes(id)?current.filter(value=>value!==id):[...current,id]);
     const toggleAll=()=>setSelectedDeliveryInvoices(current=>allVisibleSelected?current.filter(id=>!visibleIds.includes(id)):[...new Set([...current,...visibleIds])]);
@@ -615,18 +612,7 @@ export default function MobileOffice({
         />
         <section className="sales-period" aria-label="Período de facturas">
           <div><small>FACTURAS DEL PERÍODO</small><b>{periodLabel}</b><span>{periodInvoices.length} factura(s)</span></div>
-          <div className="invoice-period-controls">
-            <label>Período<select value={invoicePeriod} onChange={event=>setInvoicePeriod(event.target.value as InvoicePeriod)}>
-              {Object.entries(invoicePeriods).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select></label>
-            {invoicePeriod === "month" && <label>Mes y año<input type="month" value={reportMonth} onChange={event=>setReportMonth(event.target.value||today.slice(0, 7))}/></label>}
-            {invoicePeriod === "custom" && <div className="invoice-date-pair">
-              <label>Desde<input type="date" value={invoiceFrom} onChange={event=>setInvoiceFrom(event.target.value)}/></label>
-              <label>Hasta<input type="date" value={invoiceTo} onChange={event=>setInvoiceTo(event.target.value)}/></label>
-            </div>}
-            {invalidRange ? <span role="status">Elige dos fechas y asegúrate de que Desde sea anterior o igual a Hasta.</span>
-              : rangeStart && <span>{dateLabel(rangeStart)} – {dateLabel(rangeEnd)}</span>}
-          </div>
+          {periodControls}
         </section>
         <div className="sales-period-totals">
           <span><small>Total facturado</small><b>{money(periodTotal)}</b></span>
