@@ -24,6 +24,19 @@ const rowDate = (row: Row) => {
 };
 const rowMonth = (row: Row) => rowDate(row).slice(0, 7);
 const currentMonthValue = () => businessDateFormatter.format(new Date()).slice(0, 7);
+const invoicePeriods = {
+  month: "Mes específico",
+  quarter: "Últimos 3 meses",
+  halfYear: "Últimos 6 meses",
+  year: "Este año",
+  custom: "Rango personalizado",
+  all: "Todo el historial",
+} as const;
+type InvoicePeriod = keyof typeof invoicePeriods;
+const previousMonthStart = (today: string, months: number) => {
+  const [year, month] = today.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1 - months, 1)).toISOString().slice(0, 10);
+};
 const isInvoiceOverdue = (invoice: Row) => {
   if (Number(invoice.balance || 0) <= 0.005) return false;
   const issued = new Date(String(invoice.created_at || ""));
@@ -58,6 +71,9 @@ export default function MobileOffice({
     [search, setSearch] = useState(""),
     [salesFilter, setSalesFilter] = useState<"all" | "pending">("all"),
     [reportMonth, setReportMonth] = useState(currentMonthValue),
+    [invoicePeriod, setInvoicePeriod] = useState<InvoicePeriod>("month"),
+    [invoiceFrom, setInvoiceFrom] = useState(() => currentMonthValue() + "-01"),
+    [invoiceTo, setInvoiceTo] = useState(() => businessDateFormatter.format(new Date())),
     [cashRange, setCashRange] = useState<"month" | "year" | "all">("month"),
     [cashYear, setCashYear] = useState(() => currentMonthValue().slice(0, 4)),
     [cashPaymentMethod, setCashPaymentMethod] = useState("Todos"),
@@ -529,7 +545,7 @@ export default function MobileOffice({
               </button>
             )}
         </div>
-        <ListTitle title={`Facturas de ${monthLabel}`} action={() => { setSalesFilter("all"); setView("sales"); }} />
+        <ListTitle title={`Facturas de ${monthLabel}`} action={() => { setInvoicePeriod("month"); setSalesFilter("all"); setView("sales"); }} />
         <div className="mobile-list recent-flow">
           {monthInvoices.slice(0, 4).map((i) => (
             <article
@@ -565,7 +581,26 @@ export default function MobileOffice({
     </section>
   }
   function Sales() {
-    const currentMonth=currentMonthValue(),periodInvoices=invoices.filter(invoice=>rowMonth(invoice)===reportMonth),visibleInvoices=(salesFilter === "pending" ? periodInvoices.filter(isInvoicePending) : periodInvoices),periodLabel=new Intl.DateTimeFormat("es-DO",{month:"long",year:"numeric"}).format(new Date(`${reportMonth}-01T12:00:00`)),periodTotal=periodInvoices.reduce((sum,invoice)=>sum+Number(invoice.total||0),0),periodPaid=periodInvoices.reduce((sum,invoice)=>sum+Number(invoice.paid||0),0),periodPending=periodInvoices.reduce((sum,invoice)=>sum+Number(invoice.balance||0),0);
+    const today = businessDateFormatter.format(new Date());
+    const invalidRange = invoicePeriod === "custom" && (!invoiceFrom || !invoiceTo || invoiceFrom > invoiceTo);
+    const rangeStart = invoicePeriod === "custom" ? invoiceFrom
+      : invoicePeriod === "year" ? today.slice(0, 4) + "-01-01"
+      : invoicePeriod === "quarter" || invoicePeriod === "halfYear" ? previousMonthStart(today, invoicePeriod === "quarter" ? 2 : 5) : "";
+    const rangeEnd = invoicePeriod === "custom" ? invoiceTo : today;
+    const periodInvoices = invoices.filter(invoice => {
+      if (invoicePeriod === "all") return true;
+      if (invoicePeriod === "month") return rowMonth(invoice) === reportMonth;
+      const date = rowDate(invoice);
+      return !invalidRange && date >= rangeStart && date <= rangeEnd;
+    });
+    const visibleInvoices = salesFilter === "pending" ? periodInvoices.filter(isInvoicePending) : periodInvoices;
+    const periodLabel = invoicePeriod === "month"
+      ? new Intl.DateTimeFormat("es-DO", { month: "long", year: "numeric" }).format(new Date(`${reportMonth}-01T12:00:00`))
+      : invoicePeriods[invoicePeriod];
+    const dateLabel = (date: string) => date.split("-").reverse().join("/");
+    const periodTotal = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
+    const periodPaid = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.paid || 0), 0);
+    const periodPending = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.balance || 0), 0);
     const visibleIds=visibleInvoices.map(invoice=>Number(invoice.id)),allVisibleSelected=visibleIds.length>0&&visibleIds.every(id=>selectedDeliveryInvoices.includes(id));
     const toggleInvoice=(id:number)=>setSelectedDeliveryInvoices(current=>current.includes(id)?current.filter(value=>value!==id):[...current,id]);
     const toggleAll=()=>setSelectedDeliveryInvoices(current=>allVisibleSelected?current.filter(id=>!visibleIds.includes(id)):[...new Set([...current,...visibleIds])]);
@@ -580,7 +615,18 @@ export default function MobileOffice({
         />
         <section className="sales-period" aria-label="Período de facturas">
           <div><small>FACTURAS DEL PERÍODO</small><b>{periodLabel}</b><span>{periodInvoices.length} factura(s)</span></div>
-          <label>Mes y año<input type="month" value={reportMonth} onChange={event=>setReportMonth(event.target.value||currentMonth)}/></label>
+          <div className="invoice-period-controls">
+            <label>Período<select value={invoicePeriod} onChange={event=>setInvoicePeriod(event.target.value as InvoicePeriod)}>
+              {Object.entries(invoicePeriods).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select></label>
+            {invoicePeriod === "month" && <label>Mes y año<input type="month" value={reportMonth} onChange={event=>setReportMonth(event.target.value||today.slice(0, 7))}/></label>}
+            {invoicePeriod === "custom" && <div className="invoice-date-pair">
+              <label>Desde<input type="date" value={invoiceFrom} onChange={event=>setInvoiceFrom(event.target.value)}/></label>
+              <label>Hasta<input type="date" value={invoiceTo} onChange={event=>setInvoiceTo(event.target.value)}/></label>
+            </div>}
+            {invalidRange ? <span role="status">Elige dos fechas y asegúrate de que Desde sea anterior o igual a Hasta.</span>
+              : rangeStart && <span>{dateLabel(rangeStart)} – {dateLabel(rangeEnd)}</span>}
+          </div>
         </section>
         <div className="sales-period-totals">
           <span><small>Total facturado</small><b>{money(periodTotal)}</b></span>
@@ -640,7 +686,9 @@ export default function MobileOffice({
               </div>
             </article>
           ))}
-          {!visibleInvoices.length && <div className="empty-state">No hay facturas pendientes de cobro.</div>}
+          {!visibleInvoices.length && !invalidRange && <div className="empty-state">
+            {salesFilter === "pending" ? "No hay facturas pendientes de cobro en este período." : "No hay facturas en este período."}
+          </div>}
         </div>
       </>
     );
