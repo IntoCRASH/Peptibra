@@ -411,3 +411,17 @@
   :is(.sales-period, .dashboard-period) { flex-direction: column; align-items: stretch; gap: 12px; }
   .invoice-period-controls select { min-height: 44px; font-size: 16px; }
 }
+
+.sold-products-expansion > summary {
+  width: fit-content;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 12px 8px;
+  color: var(--r);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.sold-products-expansion > summary > span:last-child,
+.sold-products-expansion[open] > summary > span:first-child { display: none; }
+.sold-products-expansion[open] > summary > span:last-child { display: inline; }

@@ -432,8 +432,24 @@ export default function MobileOffice({
       allPending = pendingInvoices.reduce((sum, invoice) => sum + Number(invoice.balance || 0), 0),
       pendingRemittances = cash.filter((m) => String(m.category) === "Pago a Peptibra pendiente"),
       periodProductUnits = periodItems.reduce((totals,item)=>{const productId=Number(item.product_id);totals.set(productId,(totals.get(productId)||0)+Number(item.quantity||0));return totals},new Map<number,number>()),
-      topProducts=[...periodProductUnits.entries()].map(([productId,units])=>{const product=products.find(item=>Number(item.id)===productId);return{productId,units,name:String(product?.name||"Producto"),concentration:String(product?.concentration||"")}}).sort((a,b)=>b.units-a.units||`${a.name} ${a.concentration}`.localeCompare(`${b.name} ${b.concentration}`,"es")).slice(0,5),
-      maxProductUnits=Math.max(1,...topProducts.map(item=>item.units));
+      soldProducts = [...periodProductUnits.entries()].map(([productId, units]) => {
+        const product = products.find(item => Number(item.id) === productId);
+        return { productId, units, name: String(product?.name || "Producto"), concentration: String(product?.concentration || "") };
+      }).sort((a, b) => b.units - a.units || `${a.name} ${a.concentration}`.localeCompare(`${b.name} ${b.concentration}`, "es")),
+      maxProductUnits = Math.max(1, soldProducts[0]?.units ?? 0),
+      featuredProducts = soldProducts.slice(0, 5),
+      remainingProducts = soldProducts.slice(featuredProducts.length);
+    const renderProductRow = (item: typeof soldProducts[number], index: number) => (
+      <article key={item.productId}>
+        <b>{String(index + 1).padStart(2, "0")}</b>
+        <div>
+          <span>{item.name}</span>
+          <small>{item.concentration || "Presentación general"}</small>
+          <i aria-hidden="true"><em style={{ width: `${Math.max(8, item.units / maxProductUnits * 100)}%` }} /></i>
+        </div>
+        <strong>{item.units}<small>{item.units === 1 ? "unidad" : "unidades"}</small></strong>
+      </article>
+    );
     return (
       <>
         <div className="flow-greeting">
@@ -508,7 +524,18 @@ export default function MobileOffice({
         </div>
         <section className="top-products-panel">
           <header><div><small>DESEMPEÑO DEL PERÍODO</small><h2>Productos más vendidos</h2></div><span>{periodLabel}</span></header>
-          {topProducts.length?<div>{topProducts.map((item,index)=><article key={item.productId}><b>{String(index+1).padStart(2,"0")}</b><div><span>{item.name}</span><small>{item.concentration||"Presentación general"}</small><i><em style={{width:`${Math.max(8,item.units/maxProductUnits*100)}%`}}/></i></div><strong>{item.units}<small> unidad{item.units===1?"":"es"}</small></strong></article>)}</div>:<p>No hay productos facturados en este período.</p>}
+          {featuredProducts.length
+            ? <div>{featuredProducts.map(renderProductRow)}</div>
+            : <p>No hay productos facturados en este período.</p>}
+          {remainingProducts.length > 0 && (
+            <details className="sold-products-expansion">
+              <summary>
+                <span>Ver {remainingProducts.length} {remainingProducts.length === 1 ? "producto más" : "productos más"}</span>
+                <span>Ver solo los primeros cinco</span>
+              </summary>
+              {remainingProducts.map((item, index) => renderProductRow(item, featuredProducts.length + index))}
+            </details>
+          )}
         </section>
         <ListTitle title="Para resolver" action={() => { setSalesFilter("pending"); setView("sales"); }} />
         <div className="resolve-list">
