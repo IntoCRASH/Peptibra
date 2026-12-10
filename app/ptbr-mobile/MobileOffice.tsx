@@ -77,7 +77,7 @@ export default function MobileOffice({
     [cashRange, setCashRange] = useState<"month" | "year" | "all">("month"),
     [cashYear, setCashYear] = useState(() => currentMonthValue().slice(0, 4)),
     [cashPaymentMethod, setCashPaymentMethod] = useState("Todos"),
-    [cashSellerId, setCashSellerId] = useState("Todos"),
+    [accountScope, setAccountScope] = useState("mine"),
     [cashProductId, setCashProductId] = useState("Todos"),
     [inventoryDrafts, setInventoryDrafts] = useState<Record<number, string>>({}),
     [selectedDeliveryInvoices, setSelectedDeliveryInvoices] = useState<number[]>([]);
@@ -160,6 +160,29 @@ export default function MobileOffice({
     isAdmin = role === "admin",
     isPartner = role === "socio",
     isSeller = role === "vendedor";
+  const scopeId = accountScope === "mine" ? Number(access.inventoryTeamId || 0) : Number(accountScope);
+  const allAccounts = !isAdmin || accountScope === "all";
+  const scopedInvoices = allAccounts ? invoices : invoices.filter(invoice => scopeId > 0 && Number(invoice.seller_id) === scopeId);
+  const invoiceById = new Map(invoices.map(invoice => [Number(invoice.id), invoice]));
+  const scopedCash = allAccounts ? cash : cash.filter(movement => {
+    const invoice = invoiceById.get(Number(movement.invoice_id));
+    return scopeId > 0 && (invoice ? Number(invoice.seller_id) : Number(movement.partner_id)) === scopeId;
+  });
+  const scopedClientIds = new Set(scopedInvoices.map(invoice => Number(invoice.client_id)));
+  const clientMatchesScope = (client: Row) => allAccounts || (Number(client.owner_team_id)
+    ? Number(client.owner_team_id) === scopeId
+    : scopedClientIds.has(Number(client.id)));
+  const accountPicker = isAdmin && (
+    <label>Vendedor / socio
+      <select value={accountScope} onChange={event => { setAccountScope(event.target.value); setSelectedDeliveryInvoices([]); }}>
+        <option value="mine">Mi cuenta · {String(team.find(member => Number(member.id) === Number(access.inventoryTeamId))?.name || "Administración")}</option>
+        <option value="all">Todos los vendedores y socios</option>
+        {team.filter(member => Number(member.id) !== Number(access.inventoryTeamId))
+          .slice().sort((a,b) => String(a.name).localeCompare(String(b.name), "es"))
+          .map(member => <option key={String(member.id)} value={String(member.id)}>{String(member.name)}</option>)}
+      </select>
+    </label>
+  );
   const notificationNow=Date.now(),dayMs=24*60*60*1000,pendingNotifications=invoices.filter(isInvoicePending).map(invoice=>{const days=Math.max(0,Math.floor((notificationNow-new Date(String(invoice.created_at||"")).getTime())/dayMs));return{key:`invoice:${String(invoice.id)}`,kind:"cobro",urgent:days>15,title:days>15?"Factura vencida":"Factura pendiente de cobro",detail:`${String(invoice.number)} · ${String(invoice.client_name)} · ${money(invoice.balance)}`,meta:days>0?`Pendiente desde hace ${days} día(s)`:"Pendiente de cobro",invoice,client:null as Row|null}}),latestInvoiceByClient=new Map<number,Row>();
   for(const invoice of invoices){const clientId=Number(invoice.client_id),current=latestInvoiceByClient.get(clientId);if(!current||new Date(String(invoice.created_at||"")).getTime()>new Date(String(current.created_at||"")).getTime())latestInvoiceByClient.set(clientId,invoice)}
   const followupNotifications=[...latestInvoiceByClient.values()].flatMap(invoice=>{const days=Math.max(0,Math.floor((notificationNow-new Date(String(invoice.created_at||"")).getTime())/dayMs));if(days<30)return[];const names=[...new Set(invoiceItems.filter(item=>Number(item.invoice_id)===Number(invoice.id)).map(item=>String(products.find(product=>Number(product.id)===Number(item.product_id))?.name||"Producto")))],client=clients.find(item=>Number(item.id)===Number(invoice.client_id));return[{key:`followup:${String(invoice.id)}`,kind:"seguimiento",urgent:false,title:"Seguimiento de recompra",detail:`${String(invoice.client_name)} · ${names.join(", ")||"Productos adquiridos"}`,meta:`Han pasado ${days} días desde su compra`,invoice,client}]});
@@ -211,7 +234,7 @@ export default function MobileOffice({
       isSeller && !(["home", "sales", "inventory", "protocols", "clients"] as View[]).includes(view)
         ? "home"
         : isPartner &&
-            !(["home", "sales", "inventory", "protocols", "clients"] as View[]).includes(
+            !(["home", "sales", "inventory", "protocols", "clients", "more"] as View[]).includes(
               view,
             )
           ? "home"
@@ -222,7 +245,7 @@ export default function MobileOffice({
     : invoicePeriod === "year" ? today.slice(0, 4) + "-01-01"
     : invoicePeriod === "quarter" || invoicePeriod === "halfYear" ? previousMonthStart(today, invoicePeriod === "quarter" ? 2 : 5) : "";
   const rangeEnd = invoicePeriod === "custom" ? invoiceTo : today;
-  const periodInvoices = invoices.filter(invoice => {
+  const periodInvoices = scopedInvoices.filter(invoice => {
     if (invoicePeriod === "all") return true;
     if (invoicePeriod === "month") return rowMonth(invoice) === reportMonth;
     const date = rowDate(invoice);
@@ -238,6 +261,7 @@ export default function MobileOffice({
   const periodPending = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.balance || 0), 0);
   const periodControls = (
     <div className="invoice-period-controls">
+      {accountPicker}
       <label>Período<select value={invoicePeriod} onChange={event=>setInvoicePeriod(event.target.value as InvoicePeriod)}>
         {Object.entries(invoicePeriods).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select></label>
@@ -427,10 +451,10 @@ export default function MobileOffice({
       periodItems = invoiceItems.filter(item => periodInvoiceIds.has(Number(item.invoice_id))),
       periodUnits = periodItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
       lowStock = products.filter((p) => stock(p.id) <= 0).length,
-      pendingInvoices = invoices.filter(isInvoicePending),
+      pendingInvoices = scopedInvoices.filter(isInvoicePending),
       overdueInvoices = pendingInvoices.filter(isInvoiceOverdue),
       allPending = pendingInvoices.reduce((sum, invoice) => sum + Number(invoice.balance || 0), 0),
-      pendingRemittances = cash.filter((m) => String(m.category) === "Pago a Peptibra pendiente"),
+      pendingRemittances = scopedCash.filter((m) => String(m.category) === "Pago a Peptibra pendiente"),
       periodProductUnits = periodItems.reduce((totals,item)=>{const productId=Number(item.product_id);totals.set(productId,(totals.get(productId)||0)+Number(item.quantity||0));return totals},new Map<number,number>()),
       soldProducts = [...periodProductUnits.entries()].map(([productId, units]) => {
         const product = products.find(item => Number(item.id) === productId);
@@ -499,6 +523,7 @@ export default function MobileOffice({
           ) : (
             <>
               <FlowAction icon="payment" title="Cobrar" hint="Registrar un pago" tone="sage" action={() => { setSalesFilter("pending"); setView("sales"); }} />
+              {isPartner && <FlowAction icon="team" title="Mi equipo" hint="Gestionar vendedores" tone="blue" action={() => setView("more")} />}
               {isSeller && <FlowAction icon="payment" title="Pagar" hint="Pagar a Peptibra" tone="blue" action={() => setModal("Pagar a Peptibra")} />}
             </>
           )}
@@ -518,7 +543,7 @@ export default function MobileOffice({
           <Card label={isAdmin ? "Unidades del período" : "Mis unidades del período"} value={String(periodUnits)} tone="rose" />
         </div>
         <div className="dashboard-current-state">
-          <span><small>Caja actual</small><b>{money(cashTotal)}</b></span>
+          <span><small>Caja actual</small><b>{money(allAccounts ? cashTotal : scopedCash.reduce((sum, row) => sum + (row.type === "Ingreso" ? 1 : row.type === "Egreso" ? -1 : 0) * Number(row.amount || 0), 0))}</b></span>
           <span><small>Inventario actual</small><b>{products.reduce((sum, product) => sum + stock(product.id), 0)} unidades</b></span>
           {!isAdmin && <span><small>Mis comisiones acumuladas</small><b>{money(access.commissionTotal)}</b></span>}
         </div>
@@ -959,7 +984,7 @@ export default function MobileOffice({
     </form>;
   }
   function Clients() {
-    const alphabetical = [...clients].sort((a, b) =>
+    const alphabetical = clients.filter(clientMatchesScope).sort((a, b) =>
       `${String(a.first_name)} ${String(a.last_name)}`.localeCompare(
         `${String(b.first_name)} ${String(b.last_name)}`,
         "es",
@@ -972,8 +997,9 @@ export default function MobileOffice({
           eyebrow="RELACIONES"
           title="Clientes"
           action="+ Cliente"
-          onAction={() => setModal("Nuevo cliente")}
+          onAction={() => { setSelected(null); setModal("Nuevo cliente"); }}
         />
+        {isAdmin && <div className="sales-period"><div className="invoice-period-controls">{accountPicker}</div></div>}
         <div className="mobile-list roomy">
           {alphabetical.map((c) => (
             <article
@@ -1000,7 +1026,7 @@ export default function MobileOffice({
             </article>
           ))}
         </div>
-        {isAdmin && inactiveClients.length > 0 && <>
+        {isAdmin && inactiveClients.filter(clientMatchesScope).length > 0 && <>
           <ListTitle title="Clientes inactivos" />
           <div className="mobile-list roomy inactive-clients">
             {[...inactiveClients].sort((a,b)=>`${String(a.first_name)} ${String(a.last_name)}`.localeCompare(`${String(b.first_name)} ${String(b.last_name)}`,"es",{sensitivity:"base"})).map((client)=><article key={String(client.id)}>
@@ -1014,7 +1040,7 @@ export default function MobileOffice({
     );
   }
   function ClientDetail({client}:{client:Row}) {
-    const clientInvoices=invoices.filter(invoice=>Number(invoice.client_id)===Number(client.id)).sort((a,b)=>new Date(String(b.created_at||"")).getTime()-new Date(String(a.created_at||"")).getTime()),invoiceIds=new Set(clientInvoices.map(invoice=>Number(invoice.id))),clientItems=invoiceItems.filter(item=>invoiceIds.has(Number(item.invoice_id))),productTotals=new Map<number,number>();
+    const clientInvoices=scopedInvoices.filter(invoice=>Number(invoice.client_id)===Number(client.id)).sort((a,b)=>new Date(String(b.created_at||"")).getTime()-new Date(String(a.created_at||"")).getTime()),invoiceIds=new Set(clientInvoices.map(invoice=>Number(invoice.id))),clientItems=invoiceItems.filter(item=>invoiceIds.has(Number(item.invoice_id))),productTotals=new Map<number,number>();
     for(const item of clientItems)productTotals.set(Number(item.product_id),(productTotals.get(Number(item.product_id))||0)+Number(item.quantity||0));
     const total=clientInvoices.reduce((sum,invoice)=>sum+Number(invoice.total||0),0),paid=clientInvoices.reduce((sum,invoice)=>sum+Number(invoice.paid||0),0),pending=clientInvoices.reduce((sum,invoice)=>sum+Number(invoice.balance||0),0);
     return <section className="client-detail">
@@ -1041,14 +1067,14 @@ export default function MobileOffice({
     const matchesRange = (row: Row) =>
       cashRange==="all" || rowMonth(row).startsWith(cashRange==="year" ? cashYear : reportMonth);
     const invoiceProducts=new Map<number,Set<number>>();for(const item of invoiceItems){const invoiceId=Number(item.invoice_id),productId=Number(item.product_id),ids=invoiceProducts.get(invoiceId)||new Set<number>();ids.add(productId);invoiceProducts.set(invoiceId,ids)}
-    const rangeInvoices = invoices.filter(matchesRange).filter(invoice=>(cashSellerId==="Todos"||Number(invoice.seller_id)===Number(cashSellerId))&&(cashProductId==="Todos"||invoiceProducts.get(Number(invoice.id))?.has(Number(cashProductId))));
+    const rangeInvoices = scopedInvoices.filter(matchesRange).filter(invoice=>cashProductId==="Todos"||invoiceProducts.get(Number(invoice.id))?.has(Number(cashProductId)));
     const rangeInvoiceIds=new Set(rangeInvoices.map(invoice=>Number(invoice.id)));
     const rangePayments=payments.filter(payment=>rangeInvoiceIds.has(Number(payment.invoice_id)));
     const methodInvoiceIds=new Set(rangePayments.filter(payment=>cashPaymentMethod==="Todos"||String(payment.method||"Sin especificar")===cashPaymentMethod).map(payment=>Number(payment.invoice_id)));
     const periodInvoices = cashPaymentMethod==="Todos"?rangeInvoices:rangeInvoices.filter(invoice=>methodInvoiceIds.has(Number(invoice.id)));
     const invoicesById = new Map(invoices.map(invoice => [Number(invoice.id), invoice]));
     const periodInvoiceIds = new Set(periodInvoices.map(invoice => Number(invoice.id)));
-    const periodCash = cash.filter(matchesRange);
+    const periodCash = scopedCash.filter(matchesRange);
     const periodPayments = rangePayments;
     const paymentMethods = [...new Set(payments.map(payment=>String(payment.method||"Sin especificar")).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
     const filteredPayments = cashPaymentMethod==="Todos" ? periodPayments : periodPayments.filter(payment=>String(payment.method||"Sin especificar")===cashPaymentMethod);
@@ -1142,7 +1168,7 @@ export default function MobileOffice({
           {cashRange==="month"&&<label>Mes y año<input type="month" value={reportMonth} max={currentMonthValue()} onChange={event=>setReportMonth(event.target.value||currentMonthValue())}/></label>}
           {cashRange==="year"&&<label>Año<select value={cashYear} onChange={event=>setCashYear(event.target.value)}>{availableYears.map(year=><option key={year}>{year}</option>)}</select></label>}
           <label>Método de pago<select value={cashPaymentMethod} onChange={event=>setCashPaymentMethod(event.target.value)}><option>Todos</option>{paymentMethods.map(method=><option key={method}>{method}</option>)}</select></label>
-          <label>Vendedor<select value={cashSellerId} onChange={event=>setCashSellerId(event.target.value)}><option>Todos</option>{team.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),"es")).map(member=><option key={String(member.id)} value={String(member.id)}>{String(member.name)}</option>)}</select></label>
+          {accountPicker}
           <label>Producto<select value={cashProductId} onChange={event=>setCashProductId(event.target.value)}><option>Todos</option>{products.slice().sort((a,b)=>`${String(a.name)} ${String(a.concentration)}`.localeCompare(`${String(b.name)} ${String(b.concentration)}`,"es")).map(product=><option key={String(product.id)} value={String(product.id)}>{String(product.name)} {String(product.concentration)}</option>)}</select></label>
           <strong>{rangeLabel}</strong>
         </section>
@@ -1150,9 +1176,9 @@ export default function MobileOffice({
           <span>Ventas totales · {rangeLabel}</span>
           <b>{money(periodSales)}</b>
           <small>{periodInvoices.length} factura(s) · Todos los importes están expresados en USD</small>
-          <button onClick={() => window.location.assign("/ptbr-mobile/cash")}>
-            Imprimir / Guardar PDF
-          </button>
+          {allAccounts && <button onClick={() => window.location.assign("/ptbr-mobile/cash")}>
+            Imprimir resumen general / Guardar PDF
+          </button>}
         </div>
         <div className="mobile-metrics cash-period-metrics">
           {invoiceDetails("Detalle de ventas", periodSales, "total")}
@@ -1174,6 +1200,7 @@ export default function MobileOffice({
           {unassignedReceipts.length > 0 && receiptDetails("Sin factura o período identificado", unassignedReceipts)}
         </div>
         <p className="cash-explanation">Las entregas de vendedores y los demás movimientos se consultan en el flujo neto de movimientos.</p>
+        {allAccounts && <>
         <ListTitle title="Indicadores financieros generales" />
         <div className="mobile-metrics cash-metrics">
           <Card
@@ -1219,6 +1246,7 @@ export default function MobileOffice({
             </div>
           ))}
         </div>
+        </>}
         <ListTitle title={`Movimientos · ${rangeLabel}`} />
         {deletableCashIds.length > 0 && <div className="cash-bulk-toolbar">
           <label><input type="checkbox" checked={allCashSelected} onChange={() => setSelectedCashIds(allCashSelected ? [] : deletableCashIds)} /> Seleccionar todos los borrables</label>
@@ -1284,6 +1312,20 @@ export default function MobileOffice({
     );
   }
   function More() {
+    if (isPartner) return (
+      <>
+        <PageHead eyebrow="EQUIPO" title="Mi equipo" action="+ Vendedor" onAction={() => { setSelected(null); setModal("Nuevo integrante"); }} />
+        <div className="mobile-list roomy">
+          {team.filter(member => String(member.role) === "Vendedor").map(member => (
+            <article key={String(member.id)}>
+              <div><b>{String(member.name)}</b><small>{String(member.phone || "")}</small></div>
+              <button type="button" className="mini" onClick={() => { setSelected(member); setModal("Editar integrante"); }}>Editar</button>
+            </article>
+          ))}
+          {!team.some(member => String(member.role) === "Vendedor") && <p className="empty-state">Todavía no tienes vendedores en tu equipo.</p>}
+        </div>
+      </>
+    );
     return (
       <>
         <PageHead eyebrow="HERRAMIENTAS" title="Más módulos" />
@@ -1699,7 +1741,7 @@ export default function MobileOffice({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          post("saveClient", { ...val(e.currentTarget), loyaltyEnabled:new FormData(e.currentTarget).get("loyaltyEnabled")==="on", id: initial?.id });
+          post("saveClient", { ...val(e.currentTarget), loyaltyEnabled:new FormData(e.currentTarget).get("loyaltyEnabled")==="on", ownerTeamId: isAdmin && !allAccounts ? scopeId : undefined, id: initial?.id });
         }}
         className="mobile-form"
       >
@@ -1745,7 +1787,7 @@ export default function MobileOffice({
         : [],
       [cart, setCart] = useState<Row[]>(starting),
       [product, setProduct] = useState(""),
-      [sellerId, setSellerId] = useState(String(initial?.seller_id || (!isAdmin ? access.teamId || "" : ""))),
+      [sellerId, setSellerId] = useState(String(initial?.seller_id || (!isAdmin ? access.teamId || "" : allAccounts ? access.inventoryTeamId || "" : scopeId || ""))),
       [quantity, setQuantity] = useState("1"),
       [clientId, setClientId] = useState(String(initial?.client_id || "")),
       [clientSearch, setClientSearch] = useState(() => {
@@ -1775,6 +1817,17 @@ export default function MobileOffice({
       previewLines=cart.map(item=>{const itemProduct=products.find(candidate=>Number(candidate.id)===Number(item.productId)),qty=Math.max(1,Number(item.quantity)||1),match=String(itemProduct?.concentration||"").match(/(\d+(?:[.,]\d+)?)\s*mg/i),wholesaleRate=Number(itemProduct?.wholesale_mg_price||0),wholesaleMinimum=Number(itemProduct?.wholesale_minimum||0),wholesale=Boolean(match&&wholesaleRate>0&&wholesaleMinimum>0&&qty>=wholesaleMinimum),unitPrice=wholesale&&match?wholesaleRate*Number(match[1].replace(",",".")):Number(item.unitPrice||0);return{...item,qty,unitPrice,itemProduct}}),
       gross=previewLines.reduce((sum,item)=>sum+item.qty*item.unitPrice,0),fixedDiscount=gross*Math.max(0,fixedDiscountRate)/100,afterFixed=Math.max(0,gross-fixedDiscount),manualValue=Math.max(0,Number(manualDiscountValue)||0),manualDiscount=Math.min(afterFixed,manualDiscountType==="Monto"?manualValue:afterFixed*manualValue/100),afterManual=Math.max(0,afterFixed-manualDiscount),automaticLoyalty=manualValue<=.005&&fixedDiscountRate<=.005&&loyaltyRate>0,loyaltyDiscount=automaticLoyalty?afterManual*loyaltyRate/100:0,totalBeforeBac=Math.max(0,afterManual-loyaltyDiscount),
       isBacProduct=(candidate:Row|undefined)=>Boolean(candidate&&/bac water|bacteriost/i.test(`${String(candidate.name||"")} ${String(candidate.category||"")}`)),isPenProduct=(candidate:Row|undefined)=>Boolean(candidate&&/\bpen\b|pluma|prellenad|pre-filled/i.test(`${String(candidate.name||"")} ${String(candidate.category||"")} ${String(candidate.concentration||"")}`)),containsInjectable=previewLines.some(item=>Boolean(item.itemProduct?.complement_enabled)),containsPen=previewLines.some(item=>isPenProduct(item.itemProduct)),complementRequired=previewLines.reduce((map,item)=>{const complementId=Number(item.itemProduct?.complement_product_id||0),perUnit=Math.max(1,Number(item.itemProduct?.complement_quantity||1));if(item.itemProduct?.complement_enabled&&complementId)map.set(complementId,(map.get(complementId)||0)+item.qty*perUnit);return map},new Map<number,number>()),missingComplements=[...complementRequired].map(([complementId,required])=>{const complement=products.find(candidate=>Number(candidate.id)===complementId),existing=previewLines.filter(item=>Number(item.itemProduct?.id)===complementId).reduce((sum,item)=>sum+item.qty,0);return{product:complement,quantity:Math.max(0,required-existing)}}).filter(item=>item.product&&item.quantity>0),missingBac=missingComplements.filter(item=>isBacProduct(item.product)).reduce((sum,item)=>sum+item.quantity,0),freeBac=Boolean(bacRules.enabled)&&totalBeforeBac>Number(bacRules.threshold||200),autoBacSubtotal=0,previewTotal=Math.max(0,afterManual-loyaltyDiscount),previewDiscount=gross-previewTotal,previewDop=Math.round(previewTotal*invoiceRate/5)*5,availablePens=products.filter(candidate=>isPenProduct(candidate)&&stock(candidate.id)>0).sort((a,b)=>String(a.name).localeCompare(String(b.name),"es",{sensitivity:"base"}));
+    const legacyClientSellers = new Map<number, Set<number>>();
+    for (const invoice of invoices) {
+      const id = Number(invoice.client_id), sellers = legacyClientSellers.get(id) ?? new Set<number>();
+      sellers.add(Number(invoice.seller_id));
+      legacyClientSellers.set(id, sellers);
+    }
+    const invoiceClients = clients.filter(client => {
+      if (Number(client.id) === Number(initial?.client_id) && sellerId === String(initial?.seller_id)) return true;
+      const owner = Number(client.owner_team_id), sellers = legacyClientSellers.get(Number(client.id));
+      return owner ? owner === Number(sellerId) : !sellers?.size || sellers.has(Number(sellerId));
+    });
     const createQuickClient = async () => {
       if (!quickFirst.trim()) {
         setError("Escribe el nombre del cliente");
@@ -1790,6 +1843,7 @@ export default function MobileOffice({
             firstName: quickFirst,
             lastName: quickLast,
             phone: quickPhone,
+            ownerTeamId: sellerId,
           },
         }),
       });
@@ -1842,14 +1896,14 @@ export default function MobileOffice({
               onChange={(event) => {
                 const value = event.target.value;
                 setClientSearch(value);
-                const pool = quickClient ? [...clients, quickClient] : clients;
+                const pool = quickClient ? [...invoiceClients, quickClient] : invoiceClients;
                 const match = pool.find((client) => `${String(client.first_name)} ${String(client.last_name)} · ${String(client.code)}` === value);
                 setClientId(match ? String(match.id) : "");
               }}
             />
             <input type="hidden" name="clientId" value={clientId} />
             <datalist id="invoice-client-options">
-              {[...clients, ...(quickClient ? [quickClient] : [])]
+              {[...invoiceClients, ...(quickClient ? [quickClient] : [])]
                 .sort((a, b) => `${String(a.first_name)} ${String(a.last_name)}`.localeCompare(`${String(b.first_name)} ${String(b.last_name)}`, "es", { sensitivity: "base" }))
                 .map((client) => <option key={String(client.id)} value={`${String(client.first_name)} ${String(client.last_name)} · ${String(client.code)}`} />)}
             </datalist>
@@ -1879,10 +1933,10 @@ export default function MobileOffice({
             name="sellerId"
             required
             value={sellerId}
-            onChange={(e) => setSellerId(e.target.value)}
+            onChange={(e) => { setSellerId(e.target.value); setClientId(""); setClientSearch(""); setQuickClient(null); }}
           >
             <option value="">Seleccionar</option>
-            {team.map((x) => (
+            {team.filter(member => isAdmin || Number(member.id) === Number(access.teamId)).map((x) => (
               <option key={String(x.id)} value={String(x.id)}>
                 {String(x.name)}
               </option>
@@ -2338,6 +2392,7 @@ export default function MobileOffice({
   }
   function TeamForm({ initial }: { initial: Row | null }) {
     const [savingMember, setSavingMember] = useState(false);
+    const savedMemberId = useRef(initial?.id);
     const [memberError, setMemberError] = useState("");
     return (
       <form
@@ -2349,13 +2404,14 @@ export default function MobileOffice({
           const values = val(e.currentTarget), accessEmail = String(values.accessEmail || "").trim();
           delete values.accessEmail;
           try {
-            const memberResponse = await fetch("/api/mobile", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "saveTeam", data: { ...values, id: initial?.id } }) });
+            const memberResponse = await fetch("/api/mobile", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "saveTeam", data: { ...values, id: savedMemberId.current } }) });
             const memberResult = await memberResponse.json();
             if (!memberResponse.ok) { setMemberError(memberResult.error || "No se pudo guardar el integrante"); return; }
+            savedMemberId.current = memberResult.id;
             if (accessEmail) {
               const accessResponse = await fetch("/api/desktop-users", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "upsert", email: accessEmail, teamId: memberResult.id }) });
               const accessResult = await accessResponse.json();
-              if (!accessResponse.ok) { setMemberError(`El integrante se guardó, pero no se pudo crear su acceso: ${accessResult.error || "error desconocido"}`); await load(); return; }
+              if (!accessResponse.ok) { setMemberError(`El integrante se guardó, pero no se pudo crear su acceso: ${accessResult.error || "error desconocido"}`); return; }
               alert(accessResult.emailSent ? accessResult.message : `${accessResult.message}\n\nContraseña temporal: ${accessResult.temporaryPassword}`);
             }
             await fetch("/api/mobile", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "touchRevision", data: {} }) });
@@ -2372,6 +2428,7 @@ export default function MobileOffice({
       >
         <Field name="name" label="Nombre" required value={initial?.name} />
         <Field name="phone" label="Teléfono" value={initial?.phone} />
+        {isAdmin && <>
         <label>
           Categoría
           <select
@@ -2382,7 +2439,7 @@ export default function MobileOffice({
             <option>Socio</option>
           </select>
         </label>
-        <small><b>Vendedor:</b> maneja sus ventas, inventario y comisión personal. <b>Socio:</b> maneja su operación e inventario privado. La administración conserva la vista global y es la única que crea accesos.</small>
+        <small><b>Vendedor:</b> maneja sus ventas, inventario y comisión personal. <b>Socio:</b> maneja su operación e inventario privado. La administración dispone de una vista global.</small>
         <Select
           name="partnerId"
           label="Socio responsable"
@@ -2391,6 +2448,7 @@ export default function MobileOffice({
           optional
           value={initial?.partner_id}
         />
+        </>}
         <div className="form-pair">
           <Field
             name="commission"

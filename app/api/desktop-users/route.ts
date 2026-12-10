@@ -1,6 +1,7 @@
 import { getAuthorizedUser } from "@/app/chatgpt-auth";
 import { cloudDb } from "@/lib/cloudflare/supabase-compat";
 import { hashPassword, userFromBearer } from "@/lib/cloudflare/auth";
+import { d1 } from "@/lib/cloudflare/d1";
 import { randomBytes } from "node:crypto";
 
 type Row=Record<string,unknown>;
@@ -34,11 +35,32 @@ export async function GET(request:Request){
 }
 
 export async function POST(request:Request){
-  if(!await isAdmin(request))return Response.json({error:"Solo el administrador puede gestionar accesos"},{status:403});
+  const user=await getAuthorizedUser();
+  const partnerId=user?.role==="socio" ? user.teamId : null;
+  if(!partnerId&&!await isAdmin(request))return Response.json({error:"No puedes gestionar accesos"},{status:403});
   try{
     const body=await request.json(),action=String(body.action||""),email=String(body.email||"").trim().toLowerCase(),teamId=Number(body.teamId||0);
     if(!email||!/^\S+@\S+\.\S+$/.test(email))return Response.json({error:"Escribe un correo válido"},{status:400});
     const db=service();
+    if(partnerId){
+      if(action!=="upsert"||body.member||!teamId)return Response.json({error:"Solo puedes crear accesos nuevos para tus vendedores."},{status:403});
+      const {data:member,error}=await db.from("team").select("id,name").eq("id",teamId).eq("partner_id",partnerId).eq("role","Vendedor").eq("active",1).maybeSingle();
+      if(error)throw new Error(error.message);
+      if(!member)return Response.json({error:"Este vendedor no pertenece a tu equipo."},{status:403});
+      const now=new Date().toISOString(),temporary=`Ptbr-${randomBytes(8).toString("base64url")}!`,passwordHash=await hashPassword(temporary);
+      try{
+        await d1.batch([
+          d1.prepare("INSERT INTO user_profiles (email,team_id,role,active,created_at,updated_at) VALUES (?,?,'vendedor',1,?,?)").bind(email,teamId,now,now),
+          d1.prepare("INSERT INTO auth_users (id,email,password_hash,role,team_id,active,must_change_password,created_at,updated_at) VALUES (?,?,?,'vendedor',?,1,1,?,?)").bind(email,email,passwordHash,teamId,now,now)
+        ]);
+      }catch(error){
+        if(error instanceof Error&&/unique|constraint/i.test(error.message))return Response.json({error:"Ya existe un acceso con ese correo. Solicita ayuda a administración."},{status:409});
+        throw error;
+      }
+      const delivery=await sendAccessEmail(email,String(member.name||"Vendedor"),temporary).catch(()=>({sent:false,error:"No se pudo enviar el correo."}));
+      return Response.json({ok:true,emailSent:delivery.sent,temporaryPassword:temporary,
+        message:delivery.sent?`Acceso creado y enviado a ${email}.`:`Acceso creado. ${delivery.error}`});
+    }
     if(action==="disable"){await db.from("user_profiles").update({active:0,updated_at:new Date().toISOString()}).eq("email",email).neq("role","admin");await db.from("auth_users").update({active:0,updated_at:new Date().toISOString()}).eq("email",email).neq("role","admin");return Response.json({ok:true,message:"Acceso bloqueado"})}
     if(!teamId)return Response.json({error:"Selecciona un integrante del equipo"},{status:400});
     if(body.member){
