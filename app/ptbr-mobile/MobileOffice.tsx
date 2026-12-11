@@ -1773,6 +1773,7 @@ export default function MobileOffice({
     );
   }
   function InvoiceForm({ initial }: { initial: Row | null }) {
+    const isBacName = (name: unknown) => /bac water|bacteriost|agua bac/i.test(String(name || ""));
     const starting = initial
         ? invoiceItems
             .filter((x) => x.invoice_id === initial.id)
@@ -1785,7 +1786,7 @@ export default function MobileOffice({
                 products.find((p) => p.id === x.product_id)?.name || "Producto",
             }))
         : [],
-      [cart, setCart] = useState<Row[]>(starting),
+      [cart, setCart] = useState<Row[]>(() => starting.filter(item => Number(item.unitPrice) > 0 || !isBacName(item.name))),
       [product, setProduct] = useState(""),
       [sellerId, setSellerId] = useState(String(initial?.seller_id || (!isAdmin ? access.teamId || "" : allAccounts ? access.inventoryTeamId || "" : scopeId || ""))),
       [quantity, setQuantity] = useState("1"),
@@ -1802,8 +1803,12 @@ export default function MobileOffice({
       [savingClient, setSavingClient] = useState(false),
       [manualDiscountType, setManualDiscountType] = useState(String(initial?.manual_discount_type || "Porcentaje")),
       [manualDiscountValue, setManualDiscountValue] = useState(() => initial ? String(Number(initial.manual_discount_value || 0)) : ""),
-      [penPromptOpen, setPenPromptOpen] = useState(false),
-      [skipPenPrompt, setSkipPenPrompt] = useState(false);
+      [includePen, setIncludePen] = useState(false),
+      [penId, setPenId] = useState(""),
+      [includeComplement, setIncludeComplement] = useState(() => starting.some(item => Number(item.unitPrice) === 0 && isBacName(item.name))),
+      [savingInvoice, setSavingInvoice] = useState(false),
+      [invoiceError, setInvoiceError] = useState("");
+    const savingInvoiceRef = useRef(false);
     const chosen = products.find((p) => String(p.id) === product),
       seller = team.find((x) => String(x.id) === sellerId),
       available = balances
@@ -1813,10 +1818,67 @@ export default function MobileOffice({
             String(x.location) === `VENDEDOR:${sellerId}`,
         )
         .reduce((s, x) => s + Number(x.quantity || 0), 0),
-      selectedClient=clients.find(c=>String(c.id)===clientId),fixedDiscountRate=Number(selectedClient?.fixed_discount_pct||0),loyaltyRate=fixedDiscountRate>0?0:Number(initial?.loyalty_discount_pct||selectedClient?.loyalty_next_discount_pct||0),invoiceRate=Number(initial?.invoice_exchange_rate||currentExchangeRate.rate||60),
-      previewLines=cart.map(item=>{const itemProduct=products.find(candidate=>Number(candidate.id)===Number(item.productId)),qty=Math.max(1,Number(item.quantity)||1),match=String(itemProduct?.concentration||"").match(/(\d+(?:[.,]\d+)?)\s*mg/i),wholesaleRate=Number(itemProduct?.wholesale_mg_price||0),wholesaleMinimum=Number(itemProduct?.wholesale_minimum||0),wholesale=Boolean(match&&wholesaleRate>0&&wholesaleMinimum>0&&qty>=wholesaleMinimum),unitPrice=wholesale&&match?wholesaleRate*Number(match[1].replace(",",".")):Number(item.unitPrice||0);return{...item,qty,unitPrice,itemProduct}}),
-      gross=previewLines.reduce((sum,item)=>sum+item.qty*item.unitPrice,0),fixedDiscount=gross*Math.max(0,fixedDiscountRate)/100,afterFixed=Math.max(0,gross-fixedDiscount),manualValue=Math.max(0,Number(manualDiscountValue)||0),manualDiscount=Math.min(afterFixed,manualDiscountType==="Monto"?manualValue:afterFixed*manualValue/100),afterManual=Math.max(0,afterFixed-manualDiscount),automaticLoyalty=manualValue<=.005&&fixedDiscountRate<=.005&&loyaltyRate>0,loyaltyDiscount=automaticLoyalty?afterManual*loyaltyRate/100:0,totalBeforeBac=Math.max(0,afterManual-loyaltyDiscount),
-      isBacProduct=(candidate:Row|undefined)=>Boolean(candidate&&/bac water|bacteriost/i.test(`${String(candidate.name||"")} ${String(candidate.category||"")}`)),isPenProduct=(candidate:Row|undefined)=>Boolean(candidate&&/\bpen\b|pluma|prellenad|pre-filled/i.test(`${String(candidate.name||"")} ${String(candidate.category||"")} ${String(candidate.concentration||"")}`)),containsInjectable=previewLines.some(item=>Boolean(item.itemProduct?.complement_enabled)),containsPen=previewLines.some(item=>isPenProduct(item.itemProduct)),complementRequired=previewLines.reduce((map,item)=>{const complementId=Number(item.itemProduct?.complement_product_id||0),perUnit=Math.max(1,Number(item.itemProduct?.complement_quantity||1));if(item.itemProduct?.complement_enabled&&complementId)map.set(complementId,(map.get(complementId)||0)+item.qty*perUnit);return map},new Map<number,number>()),missingComplements=[...complementRequired].map(([complementId,required])=>{const complement=products.find(candidate=>Number(candidate.id)===complementId),existing=previewLines.filter(item=>Number(item.itemProduct?.id)===complementId).reduce((sum,item)=>sum+item.qty,0);return{product:complement,quantity:Math.max(0,required-existing)}}).filter(item=>item.product&&item.quantity>0),missingBac=missingComplements.filter(item=>isBacProduct(item.product)).reduce((sum,item)=>sum+item.quantity,0),freeBac=Boolean(bacRules.enabled)&&totalBeforeBac>Number(bacRules.threshold||200),autoBacSubtotal=0,previewTotal=Math.max(0,afterManual-loyaltyDiscount),previewDiscount=gross-previewTotal,previewDop=Math.round(previewTotal*invoiceRate/5)*5,availablePens=products.filter(candidate=>isPenProduct(candidate)&&stock(candidate.id)>0).sort((a,b)=>String(a.name).localeCompare(String(b.name),"es",{sensitivity:"base"}));
+      selectedClient = clients.find(c => String(c.id) === clientId),
+      fixedDiscountRate = Number(selectedClient?.fixed_discount_pct || 0),
+      loyaltyRate = fixedDiscountRate > 0 ? 0 : Number(initial?.loyalty_discount_pct || selectedClient?.loyalty_next_discount_pct || 0),
+      invoiceRate = Number(initial?.invoice_exchange_rate || currentExchangeRate.rate || 60);
+
+    const catalogById = new Map(products.map(item => [Number(item.id), item]));
+    const isBacProduct = (item?: Row) => isBacName(`${item?.name || ""} ${item?.category || ""}`);
+    const isPenProduct = (item?: Row) => /\bpen\b|pluma|prellenad|pre-filled/i.test(`${item?.name || ""} ${item?.category || ""} ${item?.concentration || ""}`);
+    const availablePens = products.filter(item => isPenProduct(item) && stock(item.id) > 0)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), "es"));
+    const pen = availablePens.find(item => String(item.id) === penId) || availablePens[0];
+    const offerPen = Boolean(pen && cart.some(item => catalogById.get(Number(item.productId))?.complement_enabled) &&
+      !cart.some(item => isPenProduct(catalogById.get(Number(item.productId)))));
+    const lineFor = (item: Row, qty: number): Row => ({
+      productId: item.id, name: item.name, quantity: qty,
+      unitPrice: item.normal_price || item.price, unitCost: item.unit_cost || 0,
+    });
+    const baseItems = includePen && offerPen && pen ? [...cart, lineFor(pen, 1)] : cart;
+    const lineTotal = (item: Row) => {
+      const productRow = catalogById.get(Number(item.productId));
+      const qty = Math.max(1, Number(item.quantity) || 1);
+      const match = String(productRow?.concentration || "").match(/(\d+(?:[.,]\d+)?)\s*mg/i);
+      const rate = Number(productRow?.wholesale_mg_price || 0), minimum = Number(productRow?.wholesale_minimum || 0);
+      return qty * (match && rate > 0 && minimum > 0 && qty >= minimum
+        ? rate * Number(match[1].replace(",", ".")) : Number(item.unitPrice || 0));
+    };
+    const manualValue = Math.max(0, Number(manualDiscountValue) || 0);
+    const automaticLoyalty = manualValue <= .005 && fixedDiscountRate <= .005 && loyaltyRate > 0;
+    const totalsFor = (subtotal: number) => {
+      const fixed = subtotal * Math.max(0, fixedDiscountRate) / 100;
+      const remaining = Math.max(0, subtotal - fixed);
+      const manual = Math.min(remaining, manualDiscountType === "Monto" ? manualValue : remaining * manualValue / 100);
+      const loyalty = automaticLoyalty ? (remaining - manual) * loyaltyRate / 100 : 0;
+      return { fixed, manual, loyalty, total: Math.max(0, remaining - manual - loyalty) };
+    };
+    const complementRequired = new Map<number, number>();
+    for (const item of baseItems) {
+      const source = catalogById.get(Number(item.productId)), id = Number(source?.complement_product_id);
+      if (source?.complement_enabled && id) complementRequired.set(id,
+        (complementRequired.get(id) || 0) + Math.max(1, Number(item.quantity) || 1) * Math.max(1, Number(source.complement_quantity) || 1));
+    }
+    const freeBac = Boolean(bacRules.enabled) && totalsFor(baseItems.reduce((sum, item) => sum + lineTotal(item), 0)).total > Number(bacRules.threshold ?? 200);
+    const complements = [...complementRequired].flatMap(([id, required]) => {
+      const item = catalogById.get(id);
+      if (!item) return [];
+      const existing = baseItems.filter(line => Number(line.productId) === id).reduce((sum, line) => sum + Number(line.quantity), 0);
+      const free = freeBac && isBacProduct(item), quantity = free ? required : Math.max(0, required - existing);
+      return quantity ? [{ item, quantity, free }] : [];
+    });
+    const orderItems = includeComplement ? [...baseItems, ...complements.filter(item => !item.free).map(item => lineFor(item.item, item.quantity))] : baseItems;
+    const freeUnits = new Map(includeComplement ? complements.filter(item => item.free).map(item => [Number(item.item.id), item.quantity]) : []);
+    const previewItems = [...orderItems].reverse().map(item => {
+      const id = Number(item.productId), remaining = freeUnits.get(id) || 0;
+      const converted = Math.min(Number(item.quantity), remaining);
+      if (!converted) return item;
+      freeUnits.set(id, remaining - converted);
+      return { ...item, quantity: Number(item.quantity) - converted };
+    }).filter(item => Number(item.quantity) > 0);
+    const gross = previewItems.reduce((sum, item) => sum + lineTotal(item), 0);
+    const { fixed: fixedDiscount, manual: manualDiscount, loyalty: loyaltyDiscount, total: previewTotal } = totalsFor(gross);
+    const previewDiscount = gross - previewTotal, previewDop = Math.round(previewTotal * invoiceRate / 5) * 5;
     const legacyClientSellers = new Map<number, Set<number>>();
     for (const invoice of invoices) {
       const id = Number(invoice.client_id), sellers = legacyClientSellers.get(id) ?? new Set<number>();
@@ -1867,21 +1929,32 @@ export default function MobileOffice({
     };
     return (
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          if(containsInjectable&&!containsPen&&availablePens.length&&!skipPenPrompt){setPenPromptOpen(true);return;}
-          if(missingComplements.length&&!freeBac){
-            const summary=missingComplements.map(item=>`${item.quantity} × ${String(item.product?.name)} ${String(item.product?.concentration||"")}`).join("\n");
-            const addComplements=window.confirm(`Este pedido tiene productos complementarios sugeridos:\n\n${summary}\n\nAceptar: agregarlos al pedido.\nCancelar: continuar y guardar sin agregarlos.`);
-            if(addComplements){setCart([...cart,...missingComplements.map(item=>({productId:item.product!.id,quantity:item.quantity,unitPrice:item.product!.normal_price||item.product!.price,unitCost:item.product!.unit_cost||0,name:item.product!.name}))]);return;}
+          if (savingInvoiceRef.current || !orderItems.length) return;
+          const fields = val(e.currentTarget);
+          savingInvoiceRef.current = true;
+          setSavingInvoice(true);
+          setInvoiceError("");
+          try {
+            const response = await fetch("/api/mobile", {
+              method: "POST", headers: { "content-type": "application/json" },
+              body: JSON.stringify({ action: initial ? "updateInvoice" : "createInvoice", data: {
+                ...fields, id: initial?.id, number: initial?.number, items: orderItems,
+                includeBac: includeComplement, bacBaseItems: baseItems.length,
+              } }),
+            });
+            const result = await response.json();
+            if (!response.ok) { setInvoiceError(result.error || "No se pudo guardar la factura."); return; }
+            setModal(null);
+            setSelected(null);
+            await load();
+          } catch {
+            setInvoiceError("No se pudo confirmar el guardado. Consulta Facturas antes de reintentar.");
+          } finally {
+            savingInvoiceRef.current = false;
+            setSavingInvoice(false);
           }
-          const f = val(e.currentTarget);
-          post(initial ? "updateInvoice" : "createInvoice", {
-            ...f,
-            id: initial?.id,
-            number: initial?.number,
-            items: cart,
-          });
         }}
         className="mobile-form"
       >
@@ -2015,12 +2088,24 @@ export default function MobileOffice({
             </button>
           </div>
         ))}
+        {(offerPen || complements.length > 0) && <fieldset className="invoice-complements" disabled={savingInvoice}>
+          <legend>Complementos opcionales</legend>
+          {offerPen && <label className="invoice-switch"><span>Agregar pluma</span><input type="checkbox" role="switch" checked={includePen} onChange={event => setIncludePen(event.target.checked)} /></label>}
+          {offerPen && includePen && <label>Pluma<select value={String(pen?.id || "")} onChange={event => setPenId(event.target.value)}>
+            {availablePens.map(item => <option key={String(item.id)} value={String(item.id)}>{String(item.name)} {String(item.concentration || "")} · {money(item.normal_price || item.price)}</option>)}
+          </select></label>}
+          {complements.length > 0 && <label className="invoice-switch">
+            <span>{complements.every(item => isBacProduct(item.item)) ? "Agregar agua BAC" : "Agregar complementos"}
+              <small>{complements.map(({ item, quantity, free }) => `${quantity} × ${item.name}${free ? " sin costo" : ""}`).join(" · ")}</small>
+            </span>
+            <input type="checkbox" role="switch" checked={includeComplement} onChange={event => setIncludeComplement(event.target.checked)} />
+          </label>}
+        </fieldset>}
         <div className="form-summary">
-          <span>Subtotal estimado</span><b>{money(gross + autoBacSubtotal)}</b>
+          <span>Subtotal estimado</span><b>{money(gross)}</b>
           {fixedDiscount>0&&<><span>Descuento fijo del cliente ({fixedDiscountRate.toFixed(2).replace(/\.00$/,"")}%)</span><b>-{money(fixedDiscount)}</b></>}
           {manualDiscount>0&&<><span>Descuento manual</span><b>-{money(manualDiscount)}</b></>}
           {loyaltyDiscount>0&&<><span>Descuento de lealtad automático</span><b>-{money(loyaltyDiscount)}</b></>}
-          {missingComplements.length>0&&<><span>Complementos sugeridos</span><b>{freeBac&&missingBac>0?`${missingBac} Agua BAC sin costo`:missingComplements.map(item=>`${item.quantity} ${String(item.product?.name)}`).join(" · ")}</b></>}
           <span>Descuento total</span><b>-{money(previewDiscount)}</b>
           <strong>Total antes de facturar · tasa RD${invoiceRate.toFixed(2)}</strong>
           <strong>{money(previewTotal)} · RD${previewDop.toLocaleString("en-US", { maximumFractionDigits: 0 })}</strong>
@@ -2039,11 +2124,11 @@ export default function MobileOffice({
           configurado. El descuento manual sustituye la lealtad en esa factura.
         </small>
         <Field name="notes" label="Notas" value={initial?.notes} />
+        {invoiceError && <div className="product-form-error" role="alert">{invoiceError}</div>}
         <div className="invoice-form-actions">
-          <button type="button" className="cancel" onClick={() => { setModal(null); setSelected(null); }}>Cancelar</button>
-          <button disabled={!cart.length}>Guardar factura</button>
+          <button type="button" className="cancel" disabled={savingInvoice} onClick={() => { setModal(null); setSelected(null); }}>Cancelar</button>
+          <button disabled={!cart.length || savingInvoice}>{savingInvoice ? "Guardando…" : "Guardar factura"}</button>
         </div>
-        {penPromptOpen&&<div className="pen-order-prompt" role="dialog" aria-modal="true" aria-label="Agregar pluma inyectable"><div><small>COMPLEMENTO OPCIONAL</small><h3>Hay plumas disponibles</h3><p>¿Desea agregar alguna al pedido antes de guardar la factura?</p>{availablePens.map(pen=><button key={String(pen.id)} type="button" onClick={()=>{setCart([...cart,{productId:pen.id,quantity:1,unitPrice:pen.normal_price||pen.price,unitCost:pen.unit_cost||0,name:pen.name}]);setPenPromptOpen(false);setSkipPenPrompt(true)}}><span>{String(pen.name)} {String(pen.concentration||"")}</span><b>{money(pen.normal_price||pen.price)}</b></button>)}<button className="secondary" type="button" onClick={()=>{setSkipPenPrompt(true);setPenPromptOpen(false)}}>Continuar sin agregar pluma</button></div></div>}
       </form>
     );
   }
