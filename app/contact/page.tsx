@@ -9,7 +9,16 @@ export default function ContactPage(){return <main className="pb-site pb-public-
   <section className="pb-contact-layout">
     <aside className="pb-contact-info">
       <article><span>RESPONSE TIME</span><h2>Support hours</h2><p>We typically reply within 24 hours, and usually faster when we are online.</p><dl><div><dt>Monday–Friday</dt><dd>10 AM–6 PM PT</dd></div><div><dt>Saturday</dt><dd>10 AM–2 PM PT</dd></div><div><dt>Sunday & holidays</dt><dd>Closed</dd></div></dl></article>
-      <article><span>DIRECT CONTACT</span><h2>Email Peptibra</h2><p>For the fastest response, include the product name and batch number when available.</p><a href="mailto:peptibra@gmail.com">peptibra@gmail.com</a></article>
+      <article id="contacto-oficial">
+        <span>CONTACTO OFICIAL</span>
+        <h2>Teléfonos de Peptibra</h2>
+        <ul>
+          <li><a href="tel:+16415602456">+1 (641) 560-2456</a></li>
+          <li><a href="tel:+12232342560">+1 (223) 234-2560</a></li>
+        </ul>
+        <p><strong>Aviso para evitar estafas.</strong> Estos son los únicos números autorizados para contactar con Peptibra. Si te escriben o llaman desde otro número haciéndose pasar por Peptibra, podría tratarse de un fraude. Verifica el contacto por uno de estos números antes de enviar dinero o compartir datos personales.</p>
+        <a href="mailto:peptibra@gmail.com">peptibra@gmail.com</a>
+      </article>
       <article><span>BEFORE YOU WRITE</span><h2>Documentation resources</h2><p>Quick answers about COAs, testing, availability, and research-only use may already be available.</p><Link href="/faq">Review frequently asked questions →</Link></article>
     </aside>
     <ContactForm/>
