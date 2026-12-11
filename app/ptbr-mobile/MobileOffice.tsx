@@ -1877,6 +1877,8 @@ export default function MobileOffice({
       return { ...item, quantity: Number(item.quantity) - converted };
     }).filter(item => Number(item.quantity) > 0);
     const gross = previewItems.reduce((sum, item) => sum + lineTotal(item), 0);
+    const courtesyTotal = includeComplement ? complements.reduce((sum, {item, quantity, free}) =>
+      sum + (free ? quantity * Number(item.normal_price || item.price || 0) : 0), 0) : 0;
     const { fixed: fixedDiscount, manual: manualDiscount, loyalty: loyaltyDiscount, total: previewTotal } = totalsFor(gross);
     const previewDiscount = gross - previewTotal, previewDop = Math.round(previewTotal * invoiceRate / 5) * 5;
     const legacyClientSellers = new Map<number, Set<number>>();
@@ -2096,17 +2098,18 @@ export default function MobileOffice({
           </select></label>}
           {complements.length > 0 && <label className="invoice-switch">
             <span>{complements.every(item => isBacProduct(item.item)) ? "Agregar agua BAC" : "Agregar complementos"}
-              <small>{complements.map(({ item, quantity, free }) => `${quantity} × ${item.name}${free ? " sin costo" : ""}`).join(" · ")}</small>
+              <small>{complements.map(({ item, quantity, free }) => `${quantity} × ${item.name}${free ? ` · ${money(item.normal_price || item.price)} c/u · Cortesía 100%` : ""}`).join(" · ")}</small>
             </span>
             <input type="checkbox" role="switch" checked={includeComplement} onChange={event => setIncludeComplement(event.target.checked)} />
           </label>}
         </fieldset>}
         <div className="form-summary">
-          <span>Subtotal estimado</span><b>{money(gross)}</b>
+          <span>Subtotal estimado</span><b>{money(gross + courtesyTotal)}</b>
+          {courtesyTotal > 0 && <><span>Descuento de cortesía · Agua BAC</span><b>-{money(courtesyTotal)}</b></>}
           {fixedDiscount>0&&<><span>Descuento fijo del cliente ({fixedDiscountRate.toFixed(2).replace(/\.00$/,"")}%)</span><b>-{money(fixedDiscount)}</b></>}
           {manualDiscount>0&&<><span>Descuento manual</span><b>-{money(manualDiscount)}</b></>}
           {loyaltyDiscount>0&&<><span>Descuento de lealtad automático</span><b>-{money(loyaltyDiscount)}</b></>}
-          <span>Descuento total</span><b>-{money(previewDiscount)}</b>
+          <span>Descuento total</span><b>-{money(previewDiscount + courtesyTotal)}</b>
           <strong>Total antes de facturar · tasa RD${invoiceRate.toFixed(2)}</strong>
           <strong>{money(previewTotal)} · RD${previewDop.toLocaleString("en-US", { maximumFractionDigits: 0 })}</strong>
         </div>
@@ -2133,6 +2136,7 @@ export default function MobileOffice({
     );
   }
   function InvoiceDetail({ invoice }: { invoice: Row }) {
+    const courtesyItems = invoiceItems.filter(item => item.invoice_id === invoice.id && item.courtesy);
     const history = payments.filter((x) => x.invoice_id === invoice.id);
     const payCommission=async()=>{
       const due=Number(invoice.commission_due||0);if(due<=.005)return;
@@ -2159,6 +2163,14 @@ export default function MobileOffice({
           <br />
           Pagado {money(invoice.paid)} · Pendiente {money(invoice.balance)}
         </p>
+        {courtesyItems.map(item => {
+          const product = products.find(row => Number(row.id) === Number(item.product_id));
+          return <div className="form-summary" key={String(item.id)}>
+            <span>{Number(item.quantity)} × {String(product?.name || "Agua BAC")} · {money(item.courtesy_unit_price)} c/u</span>
+            <b>{money(Number(item.quantity) * Number(item.courtesy_unit_price || 0))}</b>
+            <span>Descuento de cortesía · 100%</span><b>{money(item.total)} a pagar</b>
+          </div>;
+        })}
         <div className="delivery-status-card">
           <div>
             <small>ESTADO DE ENTREGA</small>
