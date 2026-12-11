@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- The QR must render predictably in exported documents. */
 "use client";
 import Image from "next/image";
-import {toJpeg} from "html-to-image";
+import {toCanvas} from "html-to-image";
 import {useState} from "react";
 
 const encoder=new TextEncoder();
@@ -26,7 +26,42 @@ async function capturePage(node:HTMLElement){
  await prepareNode(node);
  const rect=node.getBoundingClientRect(),width=Math.ceil(rect.width),height=Math.ceil(Math.max(rect.height,node.scrollHeight));
  if(width<=0||height<=0)throw new Error("El documento no tiene un tamaño válido para exportar");
- return toJpeg(node,{quality:.95,pixelRatio:1.55,width,height,backgroundColor:"#ffffff",cacheBust:true,style:{margin:"0",marginLeft:"0",marginRight:"0",left:"0",right:"auto",transform:"none"}});
+ const images = [...node.querySelectorAll<HTMLImageElement>("img[data-pdf-image]")];
+ for (const image of images) {
+  if (!image.naturalWidth) throw new Error(`No se pudo cargar ${image.dataset.pdfImage}. Vuelve a abrir el protocolo e inténtalo de nuevo.`);
+ }
+ const markers = [...node.querySelectorAll<HTMLElement>("[data-pdf-marker]")];
+ // Draw protocol illustrations directly into the final canvas so the PDF
+ // does not depend on image support inside SVG foreignObject on mobile.
+ const canvas = await toCanvas(node, {
+  pixelRatio:1.55,width,height,backgroundColor:"#ffffff",cacheBust:true,includeQueryParams:true,
+  filter: child => !(child instanceof Element && (child.hasAttribute("data-pdf-image") || child.hasAttribute("data-pdf-marker"))),
+  style:{margin:"0",marginLeft:"0",marginRight:"0",left:"0",right:"auto",transform:"none"},
+ });
+ const context = canvas.getContext("2d");
+ if (!context) throw new Error("No se pudo preparar la página del PDF");
+ context.scale(canvas.width / width, canvas.height / height);
+ for (const image of images) {
+  const box = image.getBoundingClientRect();
+  const scale = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
+  const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
+  const topAligned = image.dataset.pdfAlign === "top";
+  context.drawImage(image, box.left - rect.left + (box.width - w) / 2,
+    box.top - rect.top + (topAligned ? 0 : (box.height - h) / 2), w, h);
+ }
+ for (const marker of markers) {
+  const box = marker.getBoundingClientRect(), style = getComputedStyle(marker);
+  const x = box.left - rect.left + box.width / 2, y = box.top - rect.top + box.height / 2;
+  const radius = box.width / 2, border = parseFloat(style.borderTopWidth) || 2;
+  const dot = marker.firstElementChild?.getBoundingClientRect().width || border * 2;
+  for (const [r, color] of [[radius + border, "#bd1238"], [radius, "#fff"], [Math.max(1, radius - border), "#bd1238"], [dot / 2, "#fff"]] as const) {
+   context.beginPath();
+   context.arc(x, y, r, 0, Math.PI * 2);
+   context.fillStyle = color;
+   context.fill();
+  }
+ }
+ return canvas.toDataURL("image/jpeg", .95);
 }
 async function buildPdf(nodes:HTMLElement[]){
  const pages=[] as {jpeg:Uint8Array;width:number;height:number}[];

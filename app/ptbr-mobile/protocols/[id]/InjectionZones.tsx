@@ -11,8 +11,8 @@ export default function InjectionZones(){
     <header className="zones-intro"><div><small>REFERENCIA ANATÓMICA GENERAL</small><h2>Rota el lugar de aplicación</h2></div><p>Alterna las zonas para favorecer el cuidado de la piel. Evita áreas irritadas, endurecidas, lesionadas o con cicatrices.</p></header>
     <div className="zones-board">
       <div className="zones-figure" role="img" aria-label="Mujer y hombre de frente y espalda con zonas generales de aplicación subcutánea">
-        <img src="/protocols/subcutaneous-figures-v2.png" alt="" />
-        <div className="zones-target-layer" aria-hidden="true">{targets.map(([left,top],index)=><i className="zone-target" key={index} style={{left:`${left}%`,top:`${top}%`}}><span/></i>)}</div>
+        <img src="/protocols/subcutaneous-figures-v2.png" alt="" data-pdf-image="los diagramas corporales" data-pdf-align="top" />
+        <div className="zones-target-layer" aria-hidden="true">{targets.map(([left,top],index)=><i className="zone-target" data-pdf-marker key={index} style={{left:`${left}%`,top:`${top}%`}}><span/></i>)}</div>
         <div className="figure-captions"><span>MUJER · FRENTE</span><span>MUJER · ESPALDA</span><span>HOMBRE · FRENTE</span><span>HOMBRE · ESPALDA</span></div>
       </div>
       <div className="zone-labels">{zoneLabels.map(([title,detail],index)=><span key={title}><i>{String(index+1).padStart(2,"0")}</i><b>{title}</b><em>{detail}</em></span>)}</div>

@@ -2,15 +2,13 @@
 import Image from "next/image";
 import {useEffect,useMemo,useState} from "react";
 import {useLanguage} from "./LanguageProvider";
-import {products as editorial} from "./productData";
+import {historicalPhoto} from "./product-photo";
 
 type Item={id:number;name:string;concentration:string;price:number;stock:number;photoKey?:string;category?:string};
-const unavailable="/product-image-unavailable.png";
 const categoriesEn:Record<string,string>={"Péptido":"Peptide","Accesorio":"Accessory","Agua bacteriostática":"Bacteriostatic water"};
 const categoryEn=(value:string)=>categoriesEn[value]||value;
 const presentationEn=(value:string)=>value.replace(/\bviales?\b/gi,"vials");
-const aliases:Record<string,string>={"Dual Receptor Agonist":"tirzepatide","GLP1/GIP Dual Receptor Agonist":"tirzepatide","Triple Receptor Agonist":"glp3-reta","GLP1/GIP/GCG Triple Receptor Agonist":"glp3-reta"};
-const historicalPhoto=(name:string)=>editorial.find(p=>p.slug===(aliases[name]||"")||p.name.toLowerCase()===name.toLowerCase())?.image||unavailable;
+
 
 export default function HomeCatalog(){
  const {locale}=useLanguage(),es=locale==="es",[items,setItems]=useState<Item[]>([]);
