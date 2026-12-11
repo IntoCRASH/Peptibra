@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import SiteHeader from "../SiteHeader";
 import VerificationGate from "../VerificationGate";
+import { officialContactNumbers } from "../official-contacts";
 import ContactForm from "./ContactForm";
 
 export default function ContactPage(){return <main className="pb-site pb-public-new"><VerificationGate/><SiteHeader/>
@@ -13,8 +14,9 @@ export default function ContactPage(){return <main className="pb-site pb-public-
         <span>CONTACTO OFICIAL</span>
         <h2>Teléfonos de Peptibra</h2>
         <ul>
-          <li><a href="tel:+16415602456">+1 (641) 560-2456</a></li>
-          <li><a href="tel:+12232342560">+1 (223) 234-2560</a></li>
+          {officialContactNumbers.map(({number, label}) => (
+            <li key={number}><a href={`tel:+${number}`}>{label}</a></li>
+          ))}
         </ul>
         <p><strong>Aviso para evitar estafas.</strong> Estos son los únicos números autorizados para contactar con Peptibra. Si te escriben o llaman desde otro número haciéndose pasar por Peptibra, podría tratarse de un fraude. Verifica el contacto por uno de estos números antes de enviar dinero o compartir datos personales.</p>
         <a href="mailto:peptibra@gmail.com">peptibra@gmail.com</a>
