@@ -10,9 +10,9 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: "#fbfaf7",
     theme_color: "#ef003f",
     icons: [
-      { src: "/brand/peptibra-mark-192.png?v=impulso", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/brand/peptibra-mark-512.png?v=impulso", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/brand/peptibra-mark-512.png?v=impulso", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/brand/peptibra-app-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/brand/peptibra-app-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/brand/peptibra-app-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

@@ -301,7 +301,6 @@ export default function MobileOffice({
         </label>
         <div className="mobile-account">
           <button className="notification-button" type="button" aria-label={`${unreadNotifications.length} notificaciones pendientes`} onClick={()=>setModal("Notificaciones")}><span><BellIcon/></span>{unreadNotifications.length>0&&<b>{unreadNotifications.length>99?"99+":unreadNotifications.length}</b>}</button>
-          <span className="sync-pill">✓ Sincronizado</span>
           <b>{userName.split(" ")[0]}</b>
           <a href="/office/settings">Cambiar contraseña</a>
           <a href={signOut}>Salir</a>
@@ -477,7 +476,7 @@ export default function MobileOffice({
     return (
       <>
         <div className="flow-greeting">
-          <small>{isSeller ? "MI ESPACIO" : "PEPTIBRA 2.0"}</small>
+          {isSeller && <small>MI ESPACIO</small>}
           <h1>¿Qué quieres hacer?</h1>
           <p>Elige una acción y te llevamos directo.</p>
         </div>
@@ -511,13 +510,6 @@ export default function MobileOffice({
                 hint="Anotar una salida"
                 tone="amber"
                 action={() => setModal("Movimiento de caja")}
-              />
-              <FlowAction
-                icon="labels"
-                title="Etiquetas de laboratorio"
-                hint="Diseñar y descargar para NIIMBOT"
-                tone="rose"
-                action={() => { window.location.href = "/office/labels"; }}
               />
             </>
           ) : (
@@ -1335,6 +1327,12 @@ export default function MobileOffice({
           <FlowAction icon="loyalty" title="Lealtad" hint="Ver recompensas" tone="rose" action={() => setView("loyalty")} />
         </div>
         <div className="more-grid">
+          <Module
+            icon="labels"
+            title="Etiquetas de laboratorio"
+            count={0}
+            action={() => { window.location.href = "/office/labels"; }}
+          />
           <Module
             icon="team"
             title="Equipo"

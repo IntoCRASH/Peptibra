@@ -27,7 +27,19 @@ for(const [input,output,width] of renders){
   await sharp(path.join(source,input),{density:300}).resize({width}).png().toFile(path.join(target,output));
 }
 await fs.copyFile(path.join(target,"peptibra-mark-512.png"),path.join(webRoot,"app","icon.png"));
-await fs.copyFile(path.join(target,"peptibra-mark-180.png"),path.join(webRoot,"app","apple-icon.png"));
+const appMark=await sharp(path.join(target,"peptibra-mark-1024.png")).trim().png().toBuffer();
+for(const [filename,size,background] of [
+  ["peptibra-app-180.png",180,"#fbfaf7"],
+  ["peptibra-app-192.png",192,"#00000000"],
+  ["peptibra-app-512.png",512,"#00000000"],
+  ["peptibra-app-maskable-512.png",512,"#fbfaf7"],
+]){
+  const inset=Math.round(size*.56);
+  const centered=await sharp(appMark).resize(inset,inset,{fit:"contain",background:"#00000000"}).png().toBuffer();
+  await sharp({create:{width:size,height:size,channels:4,background}})
+    .composite([{input:centered,gravity:"center"}]).png().toFile(path.join(target,filename));
+}
+await fs.copyFile(path.join(target,"peptibra-app-180.png"),path.join(webRoot,"app","apple-icon.png"));
 // Keep legacy public URLs visually safe for installed PWAs and browser caches.
 for(const legacySvg of ["favicon.svg","favicon-red-v3.svg","favicon-blue-v2.svg"]){
   await fs.copyFile(path.join(source,"peptibra-mark.svg"),path.join(webRoot,"public",legacySvg));

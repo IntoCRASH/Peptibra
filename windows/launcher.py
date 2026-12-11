@@ -14,7 +14,6 @@ from PIL import Image, ImageTk
 import webview
 
 
-APP_VERSION = "3.1.1"
 OFFICE_URL = "https://www.peptibra.com/office"
 SOURCE_DIR = os.path.dirname(os.path.abspath(__file__))
 RESOURCE_DIR = getattr(sys, "_MEIPASS", SOURCE_DIR)
@@ -42,7 +41,6 @@ def show_splash() -> None:
     except OSError:
         canvas.create_text(width // 2, 245, text="PEPTIBRA", fill="#ffffff", font=("Segoe UI", 34, "bold"))
 
-    canvas.create_text(width // 2, 400, text=f"VERSIÓN {APP_VERSION}", fill="#c5cad0", font=("Segoe UI", 8, "bold"))
     try:
         monthyva = Image.open(MONTHYVA_IMAGE).convert("RGBA")
         monthyva.thumbnail((170, 48), Image.Resampling.LANCZOS)
