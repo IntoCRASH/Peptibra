@@ -31,7 +31,7 @@ export default async function ProductPage({params}:{params:Promise<{slug:string}
     </section>
     <section className="pb-product-info-grid"><article><span className="pb-kicker">ÁREAS DE CONSULTA</span><h2>Contexto de investigación</h2><ul>{product.researchFocus.map(item=><li key={item}>{item}</li>)}</ul></article><article><span className="pb-kicker">TRAZABILIDAD</span><h2>Documentación por lote</h2><p>Peptibra organiza la evidencia disponible junto al producto que representa. El documento publicado corresponde al lote indicado.</p>{coa?<a href={coa.href} target="_blank" rel="noreferrer">Abrir reporte del lote {coa.lot} →</a>:<a href={`mailto:peptibra@gmail.com?subject=${subject}`}>Consultar lote vigente →</a>}</article></section>
     <section className="pb-product-back"><Link href="/products">← Volver al catálogo completo</Link></section>
-    <footer><Image src="/brand/peptibra-logo-dark.svg" width={980} height={270} alt="Peptibra" unoptimized/><p>Catálogo informativo para fines de investigación.</p><a href="mailto:peptibra@gmail.com">peptibra@gmail.com</a></footer>
+    <footer><Image src="/brand/peptibra-logo-light.svg" width={980} height={270} alt="Peptibra" unoptimized/><p>Catálogo informativo para fines de investigación.</p><a href="mailto:peptibra@gmail.com">peptibra@gmail.com</a></footer>
   </main>
 }
 

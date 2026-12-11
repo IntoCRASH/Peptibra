@@ -14,6 +14,6 @@ export default function ContactPage(){return <main className="pb-site pb-public-
     </aside>
     <ContactForm/>
   </section>
-  <footer><Image src="/brand/peptibra-logo-dark.svg" width={980} height={270} alt="Peptibra" unoptimized/><p>Products intended exclusively for research purposes. Not for human consumption.</p><a href="mailto:peptibra@gmail.com">peptibra@gmail.com</a></footer>
+  <footer><Image src="/brand/peptibra-logo-light.svg" width={980} height={270} alt="Peptibra" unoptimized/><p>Products intended exclusively for research purposes. Not for human consumption.</p><a href="mailto:peptibra@gmail.com">peptibra@gmail.com</a></footer>
 </main>}
 
