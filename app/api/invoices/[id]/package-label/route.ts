@@ -1,14 +1,39 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { create as createFont, type Font } from "fontkit";
 import QRCode from "qrcode";
 import sharp from "sharp";
 import { d1 } from "@/lib/cloudflare/d1";
 import { getAuthorizedUser } from "@/app/chatgpt-auth";
 import { invoiceClientName, invoiceForDocument, saveInvoiceDocument } from "@/lib/invoice-document";
 
-const escapeXml = (value: unknown) => String(value ?? "").replace(/[<>&"']/g, match => (
-  {"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&apos;"}[match]!
-)).replace(/[\u0000-\u001f]/g," ");
+let labelFont: Promise<Font> | undefined;
+
+function getLabelFont() {
+  return labelFont ??= readFile(join(process.cwd(),"public/fonts/labels/DejaVuSans-Bold.ttf"))
+    .then(bytes => {
+      const font = createFont(bytes);
+      if (!("layout" in font)) throw new Error("Fuente de etiqueta inválida");
+      return font;
+    })
+    .catch(error => { labelFont = undefined; throw error; });
+}
+
+function textOutline(font: Font, text: string, x: number, y: number, size: number, maxWidth = 247) {
+  const run = font.layout(text.normalize("NFC").replace(/[\u0000-\u001f]/g," "));
+  if (!run.advanceWidth) return "";
+  const scale = Math.min(size / font.unitsPerEm, maxWidth / run.advanceWidth);
+  let pen = 0;
+  // Draw glyphs as paths so SVG rasterization needs no installed fonts.
+  const paths = run.glyphs.map((glyph, index) => {
+    const { xOffset, yOffset, xAdvance } = run.positions[index];
+    const outline = glyph.path.toSVG();
+    const origin = pen + xOffset;
+    pen += xAdvance;
+    return outline ? `<path transform="translate(${origin} ${yOffset})" d="${outline}"/>` : "";
+  });
+  return `<g transform="translate(${x - run.advanceWidth * scale / 2} ${y}) scale(${scale} ${-scale})">${paths.join("")}</g>`;
+}
 
 export async function GET(request: Request, { params }: { params: Promise<{id:string}> }) {
   const user=await getAuthorizedUser();
@@ -20,10 +45,11 @@ export async function GET(request: Request, { params }: { params: Promise<{id:st
     if(!invoice||(user.role!=="admin"&&(!user.teamId||Number(invoice.seller_id)!==user.teamId))){
       return new Response("Factura no encontrada",{status:404});
     }
-    const [document, client] = await Promise.all([
+    const [document, client, font] = await Promise.all([
       saveInvoiceDocument(id),
       d1.prepare("SELECT c.* FROM clients c JOIN invoices i ON i.client_id=c.id WHERE i.id=?")
         .bind(id).first<{city?: string}>(),
+      getLabelFont(),
     ]);
     if(!document)return new Response("Factura no encontrada",{status:404});
     const origin=new URL(request.url).origin;
@@ -63,11 +89,11 @@ export async function GET(request: Request, { params }: { params: Promise<{id:st
       <rect x="9" y="9" width="573" height="336" rx="16" fill="none" stroke="#151515" stroke-width="2"/>
       <image href="data:image/png;base64,${logo}" x="37" y="43" width="206" height="58"/>
       <path d="M35 120H245" stroke="#151515" stroke-width="2"/>
-      <g fill="#151515" text-anchor="middle" font-family="DejaVu Sans,sans-serif">
-        ${nameLines.map((line,i)=>`<text x="140" y="${nameTop+i*30}" font-size="${nameSize}" font-weight="bold">${escapeXml(line.slice(0,40))}</text>`).join("")}
-        ${phone?`<text x="140" y="${contactY}" font-size="${phoneSize}" font-weight="bold">${escapeXml(phone)}</text>`:""}
-        ${city?cityLines.map((line,index)=>`<text x="140" y="${contactY+(phone?29:0)+index*24}" font-size="${citySize}" font-weight="bold">${escapeXml(line)}</text>`).join(""):""}
-        <text x="432" y="329" font-size="21" font-weight="bold">Ver Factura</text>
+      <g fill="#151515">
+        ${nameLines.map((line,i)=>textOutline(font,line.slice(0,40),140,nameTop+i*30,nameSize)).join("")}
+        ${phone?textOutline(font,phone,140,contactY,phoneSize):""}
+        ${city?cityLines.map((line,index)=>textOutline(font,line,140,contactY+(phone?29:0)+index*24,citySize)).join(""):""}
+        ${textOutline(font,"Ver Factura",432,329,21)}
       </g>
       <path d="${modules.join("")}" fill="#000"/>
     </svg>`;
