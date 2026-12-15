@@ -25,7 +25,7 @@ export async function GET(request: Request, { params }: { params: Promise<{id:st
     const url=new URL(`/f/${document.token}`,origin==="https://www.peptibra.com"?"https://peptibra.com":origin);
     const matrix=QRCode.create(url.href,{errorCorrectionLevel:"M"}).modules;
     const moduleSize=Math.floor(294/(matrix.size+8)), size=(matrix.size+8)*moduleSize;
-    const qrX=Math.floor((354-size)/2)+4*moduleSize, qrY=196+4*moduleSize;
+    const qrX=432-Math.floor(size/2)+4*moduleSize, qrY=14+4*moduleSize;
     const modules:string[]=[];
     for(let row=0;row<matrix.size;row++)for(let column=0;column<matrix.size;column++){
       if(matrix.get(row,column))modules.push(`M${qrX+column*moduleSize} ${qrY+row*moduleSize}h${moduleSize}v${moduleSize}h-${moduleSize}z`);
@@ -40,18 +40,18 @@ export async function GET(request: Request, { params }: { params: Promise<{id:st
     }
     const nameLines=lines.slice(0,3);
     if(lines.length>3)nameLines[2]+="…";
-    const nameSize=Math.min(28,Math.max(14,Math.floor(430/Math.max(1,...nameLines.map(line=>line.length)))));
-    const nameTop=132-(nameLines.length-1)*12;
+    const nameSize=Math.min(28,Math.max(14,Math.floor(355/Math.max(1,...nameLines.map(line=>line.length)))));
+    const nameTop=182-(nameLines.length-1)*13;
     const phone=String(invoice.phone || "").trim();
-    const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="354" height="591" viewBox="0 0 354 591">
-      <rect width="354" height="591" fill="white"/>
-      <rect x="9" y="9" width="336" height="573" rx="16" fill="none" stroke="#151515" stroke-width="2"/>
-      <image href="data:image/png;base64,${logo}" x="84" y="28" width="186" height="52"/>
-      <path d="M30 94H324" stroke="#151515" stroke-width="2"/>
+    const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="591" height="354" viewBox="0 0 591 354">
+      <rect width="591" height="354" fill="white"/>
+      <rect x="9" y="9" width="573" height="336" rx="16" fill="none" stroke="#151515" stroke-width="2"/>
+      <image href="data:image/png;base64,${logo}" x="37" y="43" width="206" height="58"/>
+      <path d="M35 120H245" stroke="#151515" stroke-width="2"/>
       <g fill="#151515" text-anchor="middle" font-family="DejaVu Sans,sans-serif">
-        ${nameLines.map((line,i)=>`<text x="177" y="${nameTop+i*24}" font-size="${nameSize}" font-weight="bold">${escapeXml(line.slice(0,40))}</text>`).join("")}
-        ${phone?`<text x="177" y="183" font-size="17">${escapeXml(phone.slice(0,35))}</text>`:""}
-        <text x="177" y="535" font-size="21" font-weight="bold">Ver Factura</text>
+        ${nameLines.map((line,i)=>`<text x="140" y="${nameTop+i*26}" font-size="${nameSize}" font-weight="bold">${escapeXml(line.slice(0,40))}</text>`).join("")}
+        ${phone?`<text x="140" y="${nameTop+(nameLines.length-1)*26+38}" font-size="17">${escapeXml(phone.slice(0,35))}</text>`:""}
+        <text x="432" y="329" font-size="21" font-weight="bold">Ver Factura</text>
       </g>
       <path d="${modules.join("")}" fill="#000"/>
     </svg>`;
