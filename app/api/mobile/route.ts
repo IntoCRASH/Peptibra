@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment -- Authorization and payloads are validated at runtime. */
 // @ts-nocheck -- Dynamic cloud-record adapter; authorization and payloads are validated at runtime.
+import { after } from "next/server";
 import { getAuthorizedUser } from "@/app/chatgpt-auth";
 import { pgDb } from "@/db/postgres-compat";
 import { cloudDb } from "@/lib/cloudflare/supabase-compat";
@@ -15,6 +16,17 @@ const loyaltyTier=(purchaseNumber:number)=>purchaseNumber>=10?20:purchaseNumber>
 const roundDop=(value:number)=>Math.round(value/5)*5;
 const readInvoiceFx=(value:unknown)=>{try{const fx=JSON.parse(String(value||"{}"));const rate=num(fx.rate);return rate>0?{rate,totalDop:num(fx.totalDop),date:str(fx.date),source:str(fx.source)||"Tasa archivada",courtesyPrices:fx.courtesyPrices||{}}:null}catch{return null}};
 const touchCloudRevision=async(now:string)=>{const {error}=await cloudDb.from("app_settings").upsert({key:"mobile_data_revision",value:now,updated_at:now},{onConflict:"key"});if(error)throw error};
+
+function refreshInvoiceDocument(id: number) {
+  after(async () => {
+    try {
+      const { saveInvoiceDocument } = await import("@/lib/invoice-document");
+      await saveInvoiceDocument(id);
+    } catch (error) {
+      console.error("No se pudo actualizar el PDF de la factura", id, error);
+    }
+  });
+}
 
 export async function GET() {
   const user = await getAuthorizedUser(); if (!user) return json({ error: "No autorizado" }, 403);
@@ -286,7 +298,7 @@ export async function POST(request: Request) {
         return [productId,price];
       }));
       const {error:fxError}=await cloud.from("app_settings").upsert([{key:fxKey,value:JSON.stringify({rate:invoiceRate,totalDop,date:invoiceRateDate,source:invoiceRateSource,courtesyPrices}),updated_at:now},{key:inventoryLocationKey,value:location,updated_at:now},{key:manualDiscountKey,value:JSON.stringify({type:manualType,value:manualValue}),updated_at:now}],{onConflict:"key"});if(fxError)throw fxError;
-	      for(const item of prepared){const qty=num(item.quantity),effectiveRate=(1-(1-fixedRate/100)*(1-manualRate/100)*(1-loyaltyRate/100))*100,line=qty*num(item.unitPrice)*(1-effectiveRate/100);const {error}=await cloud.from("invoice_items").insert({invoice_id:invoiceId,product_id:num(item.productId),quantity:qty,unit_price:num(item.unitPrice),unit_cost:num(item.unitCost),discount_pct:effectiveRate,total:line});if(error)throw error;await changeBalance(num(item.productId),location,-qty)}await audit(existingInvoice?"update":"create","invoice",invoiceId,existingInvoice,{...values,id:invoiceId,items:prepared.map(item=>({productId:item.productId,quantity:item.quantity,unitPrice:item.unitPrice}))},{location});await touchCloudRevision(now);return json({ok:true,id:invoiceId,number,loyaltyDiscountPct:loyaltyRate,fixedDiscountPct:fixedRate,freeBac:grantFreeBac,paidBacAdded,invoiceExchangeRate:invoiceRate,totalDop});
+	      for(const item of prepared){const qty=num(item.quantity),effectiveRate=(1-(1-fixedRate/100)*(1-manualRate/100)*(1-loyaltyRate/100))*100,line=qty*num(item.unitPrice)*(1-effectiveRate/100);const {error}=await cloud.from("invoice_items").insert({invoice_id:invoiceId,product_id:num(item.productId),quantity:qty,unit_price:num(item.unitPrice),unit_cost:num(item.unitCost),discount_pct:effectiveRate,total:line});if(error)throw error;await changeBalance(num(item.productId),location,-qty)}await audit(existingInvoice?"update":"create","invoice",invoiceId,existingInvoice,{...values,id:invoiceId,items:prepared.map(item=>({productId:item.productId,quantity:item.quantity,unitPrice:item.unitPrice}))},{location});await touchCloudRevision(now);refreshInvoiceDocument(invoiceId);return json({ok:true,id:invoiceId,number,loyaltyDiscountPct:loyaltyRate,fixedDiscountPct:fixedRate,freeBac:grantFreeBac,paidBacAdded,invoiceExchangeRate:invoiceRate,totalDop});
     }
     async function changeBalance(productId:number,location:string,change:number){const {data,error}=await cloud.from("inventory_balances").select("quantity").eq("product_id",productId).eq("location",location).maybeSingle();if(error)throw error;const quantity=Number(data?.quantity||0)+change;const {error:balanceError}=await cloud.from("inventory_balances").upsert({product_id:productId,location,quantity,updated_at:now},{onConflict:"product_id,location"});if(balanceError)throw balanceError}
     if(action==="applyPayment"){
@@ -297,6 +309,7 @@ export async function POST(request: Request) {
       }else{
         await cloud.from("cash_movements").insert({type:"Ingreso",category:"Cobro factura",amount:applied,invoice_id:id,notes:str(inv.number),created_at:now});if(choice==="Caja"&&excess>.005)await cloud.from("cash_movements").insert({type:"Ingreso",category:"Excedente de cliente",amount:excess,invoice_id:id,notes:str(inv.number),created_at:now});
       }
+      refreshInvoiceDocument(id);
       return json({ok:true,applied,excess,status});
     }
     if(action==="updateDeliveryStatus"){
@@ -326,10 +339,10 @@ export async function POST(request: Request) {
       return json({ok:true,amount,rate,sellerName:str(seller.name),sellerPhone:str(seller.phone),invoiceNumber:str(invoice.number),paidAt:now,message:`Hola ${str(seller.name)}, te informamos que se registró el pago de tu comisión por ${amount.toFixed(2)} USD, correspondiente a la factura ${str(invoice.number)}. Porcentaje aplicado: ${rate.toFixed(2)}%. Fecha: ${now.slice(0,10)}. Peptibra - Gestión de Ventas.`});
     }
     if(action==="reversePayments"){
-      const id=num(d.invoiceId),inv=await one("invoices",id);if(!inv)return json({error:"Factura no encontrada"},404);await cloud.from("cash_movements").delete().eq("invoice_id",id);await cloud.from("payments").delete().eq("invoice_id",id);const {error}=await cloud.from("invoices").update({paid:0,balance:num(inv.total),status:"Pendiente",updated_at:now}).eq("id",id);if(error)throw error;return json({ok:true});
+      const id=num(d.invoiceId),inv=await one("invoices",id);if(!inv)return json({error:"Factura no encontrada"},404);await cloud.from("cash_movements").delete().eq("invoice_id",id);await cloud.from("payments").delete().eq("invoice_id",id);const {error}=await cloud.from("invoices").update({paid:0,balance:num(inv.total),status:"Pendiente",updated_at:now}).eq("id",id);if(error)throw error;refreshInvoiceDocument(id);return json({ok:true});
     }
     if(action==="reversePayment"){
-      const payment=await one("payments",num(d.paymentId));if(!payment)return json({error:"Pago no encontrado"},404);const invoice=await one("invoices",num(payment.invoice_id));if(!invoice)return json({error:"Factura no encontrada"},404);const applied=num(payment.applied_usd),paid=Math.max(0,num(invoice.paid)-applied),balance=Math.max(0,num(invoice.total)-paid),status=paid<=.005?"Pendiente":balance<=.005?"Pagada":"Parcial";const {data:movement}=await cloud.from("cash_movements").select("id").eq("invoice_id",payment.invoice_id).eq("category","Cobro factura").eq("amount",applied).order("id",{ascending:false}).limit(1).maybeSingle();if(movement)await cloud.from("cash_movements").delete().eq("id",movement.id);if(num(payment.excess_usd)>0){const {data:extra}=await cloud.from("cash_movements").select("id").eq("invoice_id",payment.invoice_id).eq("category","Excedente de cliente").eq("amount",payment.excess_usd).order("id",{ascending:false}).limit(1).maybeSingle();if(extra)await cloud.from("cash_movements").delete().eq("id",extra.id)}await cloud.from("payments").delete().eq("id",payment.id);const {error}=await cloud.from("invoices").update({paid,balance,status,updated_at:now}).eq("id",payment.invoice_id);if(error)throw error;return json({ok:true});
+      const payment=await one("payments",num(d.paymentId));if(!payment)return json({error:"Pago no encontrado"},404);const invoice=await one("invoices",num(payment.invoice_id));if(!invoice)return json({error:"Factura no encontrada"},404);const applied=num(payment.applied_usd),paid=Math.max(0,num(invoice.paid)-applied),balance=Math.max(0,num(invoice.total)-paid),status=paid<=.005?"Pendiente":balance<=.005?"Pagada":"Parcial";const {data:movement}=await cloud.from("cash_movements").select("id").eq("invoice_id",payment.invoice_id).eq("category","Cobro factura").eq("amount",applied).order("id",{ascending:false}).limit(1).maybeSingle();if(movement)await cloud.from("cash_movements").delete().eq("id",movement.id);if(num(payment.excess_usd)>0){const {data:extra}=await cloud.from("cash_movements").select("id").eq("invoice_id",payment.invoice_id).eq("category","Excedente de cliente").eq("amount",payment.excess_usd).order("id",{ascending:false}).limit(1).maybeSingle();if(extra)await cloud.from("cash_movements").delete().eq("id",extra.id)}await cloud.from("payments").delete().eq("id",payment.id);const {error}=await cloud.from("invoices").update({paid,balance,status,updated_at:now}).eq("id",payment.invoice_id);if(error)throw error;refreshInvoiceDocument(Number(payment.invoice_id));return json({ok:true});
     }
     if(action==="reconcileInvoiceCash"){
       if(user.role!=="admin")return json({error:"Solo administración puede conciliar los cobros."},403);

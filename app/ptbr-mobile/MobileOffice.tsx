@@ -2134,6 +2134,28 @@ export default function MobileOffice({
     );
   }
   function InvoiceDetail({ invoice }: { invoice: Row }) {
+    const [downloadingLabel, setDownloadingLabel] = useState(false);
+    const [labelError, setLabelError] = useState("");
+    const downloadPackageLabel = async () => {
+      setDownloadingLabel(true);
+      setLabelError("");
+      try {
+        const response = await fetch(`/api/invoices/${invoice.id}/package-label`);
+        if (!response.ok) throw new Error("No se pudo descargar la etiqueta. Intenta de nuevo.");
+        const url = URL.createObjectURL(await response.blob());
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] || "Etiqueta-de-empaque.png";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch {
+        setLabelError("No se pudo descargar la etiqueta. Intenta de nuevo.");
+      } finally {
+        setDownloadingLabel(false);
+      }
+    };
     const courtesyItems = invoiceItems.filter(item => item.invoice_id === invoice.id && item.courtesy);
     const history = payments.filter((x) => x.invoice_id === invoice.id);
     const payCommission=async()=>{
@@ -2220,6 +2242,10 @@ export default function MobileOffice({
           {Number(invoice.balance) > 0 && (
             <button onClick={() => pay(invoice)}>Aplicar pago</button>
           )}
+          <button type="button" onClick={downloadPackageLabel} disabled={downloadingLabel}>
+            {downloadingLabel ? "Preparando etiqueta…" : "Etiqueta de empaque"}
+          </button>
+          {labelError && <p role="alert">{labelError}</p>}
           {isAdmin && (
             <>
               {history.length > 1 && (
