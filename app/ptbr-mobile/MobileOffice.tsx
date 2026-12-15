@@ -1751,6 +1751,7 @@ export default function MobileOffice({
         />
         <Field name="lastName" label="Apellido" value={initial?.last_name} />
         <Field name="phone" label="Teléfono" value={initial?.phone} />
+        <label>Ciudad <input name="city" autoComplete="address-level2" maxLength={60} defaultValue={String(initial?.city ?? "")} /></label>
         <label>Referido por<select name="referredByClientId" defaultValue={String(initial?.referred_by_client_id||"")}><option value="">Sin referido</option>{clients.filter(c=>c.id!==initial?.id).map(c=><option key={String(c.id)} value={String(c.id)}>{String(c.code)} · {String(c.first_name)} {String(c.last_name)}</option>)}</select></label>
         <label>Descuento fijo exclusivo (%)<input name="fixedDiscountPct" type="number" min="0" max="100" step="any" value={fixedDiscountPct} placeholder="0" onChange={event=>setFixedDiscountPct(event.target.value)}/><small>Se aplicará automáticamente al facturar a este cliente y sustituirá el descuento de lealtad.</small></label>
         <label className="check-row"><input name="loyaltyEnabled" type="checkbox" defaultChecked={initial?.loyalty_enabled===undefined||Number(initial?.loyalty_enabled)===1}/> Participa en el programa de lealtad</label>

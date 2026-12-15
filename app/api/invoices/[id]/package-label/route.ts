@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import QRCode from "qrcode";
 import sharp from "sharp";
+import { d1 } from "@/lib/cloudflare/d1";
 import { getAuthorizedUser } from "@/app/chatgpt-auth";
 import { invoiceClientName, invoiceForDocument, saveInvoiceDocument } from "@/lib/invoice-document";
 
@@ -19,7 +20,11 @@ export async function GET(request: Request, { params }: { params: Promise<{id:st
     if(!invoice||(user.role!=="admin"&&(!user.teamId||Number(invoice.seller_id)!==user.teamId))){
       return new Response("Factura no encontrada",{status:404});
     }
-    const document=await saveInvoiceDocument(id);
+    const [document, client] = await Promise.all([
+      saveInvoiceDocument(id),
+      d1.prepare("SELECT c.* FROM clients c JOIN invoices i ON i.client_id=c.id WHERE i.id=?")
+        .bind(id).first<{city?: string}>(),
+    ]);
     if(!document)return new Response("Factura no encontrada",{status:404});
     const origin=new URL(request.url).origin;
     const url=new URL(`/f/${document.token}`,origin==="https://www.peptibra.com"?"https://peptibra.com":origin);
@@ -43,6 +48,15 @@ export async function GET(request: Request, { params }: { params: Promise<{id:st
     const nameSize=Math.min(30,Math.floor(360/Math.max(1,...nameLines.map(line=>Math.min(40,line.length)))));
     const nameTop=183-(nameLines.length-1)*15;
     const phone=String(invoice.phone || "").trim().slice(0,35);
+    const contactY=nameTop+(nameLines.length-1)*30+38;
+    const city=String(client?.city ?? "").trim();
+    const cityWords=city.split(/\s+/);
+    const midpoint=city.length/2;
+    const splitIndex=cityWords.findIndex((_, index) => cityWords.slice(0,index+1).join(" ").length>=midpoint)+1;
+    const cityLines=city.length>25&&splitIndex<cityWords.length
+      ? [cityWords.slice(0,splitIndex).join(" "),cityWords.slice(splitIndex).join(" ")]
+      : [city];
+    const citySize=Math.min(21,Math.floor(355/Math.max(1,...cityLines.map(line=>line.length))));
     const phoneSize=Math.min(23,Math.floor(355/Math.max(1,phone.length)));
     const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="591" height="354" viewBox="0 0 591 354">
       <rect width="591" height="354" fill="white"/>
@@ -51,7 +65,8 @@ export async function GET(request: Request, { params }: { params: Promise<{id:st
       <path d="M35 120H245" stroke="#151515" stroke-width="2"/>
       <g fill="#151515" text-anchor="middle" font-family="DejaVu Sans,sans-serif">
         ${nameLines.map((line,i)=>`<text x="140" y="${nameTop+i*30}" font-size="${nameSize}" font-weight="bold">${escapeXml(line.slice(0,40))}</text>`).join("")}
-        ${phone?`<text x="140" y="${nameTop+(nameLines.length-1)*30+38}" font-size="${phoneSize}" font-weight="bold">${escapeXml(phone)}</text>`:""}
+        ${phone?`<text x="140" y="${contactY}" font-size="${phoneSize}" font-weight="bold">${escapeXml(phone)}</text>`:""}
+        ${city?cityLines.map((line,index)=>`<text x="140" y="${contactY+(phone?29:0)+index*24}" font-size="${citySize}" font-weight="bold">${escapeXml(line)}</text>`).join(""):""}
         <text x="432" y="329" font-size="21" font-weight="bold">Ver Factura</text>
       </g>
       <path d="${modules.join("")}" fill="#000"/>
