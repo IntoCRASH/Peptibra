@@ -35,22 +35,23 @@ export async function GET(request: Request, { params }: { params: Promise<{id:st
     const lines:string[]=[];
     for(const word of name.split(/\s+/)){
       const index=lines.length-1;
-      if(index>=0 && lines[index].length+word.length<24)lines[index]+=" "+word;
+      if(index>=0 && lines[index].length+1+word.length<=17)lines[index]+=" "+word;
       else lines.push(word);
     }
     const nameLines=lines.slice(0,3);
     if(lines.length>3)nameLines[2]+="…";
-    const nameSize=Math.min(28,Math.max(14,Math.floor(355/Math.max(1,...nameLines.map(line=>line.length)))));
-    const nameTop=182-(nameLines.length-1)*13;
-    const phone=String(invoice.phone || "").trim();
+    const nameSize=Math.min(30,Math.floor(360/Math.max(1,...nameLines.map(line=>Math.min(40,line.length)))));
+    const nameTop=183-(nameLines.length-1)*15;
+    const phone=String(invoice.phone || "").trim().slice(0,35);
+    const phoneSize=Math.min(23,Math.floor(355/Math.max(1,phone.length)));
     const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="591" height="354" viewBox="0 0 591 354">
       <rect width="591" height="354" fill="white"/>
       <rect x="9" y="9" width="573" height="336" rx="16" fill="none" stroke="#151515" stroke-width="2"/>
       <image href="data:image/png;base64,${logo}" x="37" y="43" width="206" height="58"/>
       <path d="M35 120H245" stroke="#151515" stroke-width="2"/>
       <g fill="#151515" text-anchor="middle" font-family="DejaVu Sans,sans-serif">
-        ${nameLines.map((line,i)=>`<text x="140" y="${nameTop+i*26}" font-size="${nameSize}" font-weight="bold">${escapeXml(line.slice(0,40))}</text>`).join("")}
-        ${phone?`<text x="140" y="${nameTop+(nameLines.length-1)*26+38}" font-size="17">${escapeXml(phone.slice(0,35))}</text>`:""}
+        ${nameLines.map((line,i)=>`<text x="140" y="${nameTop+i*30}" font-size="${nameSize}" font-weight="bold">${escapeXml(line.slice(0,40))}</text>`).join("")}
+        ${phone?`<text x="140" y="${nameTop+(nameLines.length-1)*30+38}" font-size="${phoneSize}" font-weight="bold">${escapeXml(phone)}</text>`:""}
         <text x="432" y="329" font-size="21" font-weight="bold">Ver Factura</text>
       </g>
       <path d="${modules.join("")}" fill="#000"/>
