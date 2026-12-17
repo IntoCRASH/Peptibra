@@ -4,7 +4,7 @@ import { cloudDb } from "@/lib/cloudflare/supabase-compat";
 import { labelFonts } from "@/lib/label-fonts";
 
 const fontIds = new Set<string>(labelFonts.map(font => font.id));
-const designs = "abcdefghijk".split("");
+const designs = "abcdefghijkl".split("");
 const keyFor = (userId: string, design: string) => `label_positions:${userId}:${design}`;
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 

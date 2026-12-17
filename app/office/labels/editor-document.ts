@@ -19,7 +19,8 @@ ${labelFonts.map(font => `@font-face{font-family:"${font.name}";src:url("/fonts/
 <main><a class="back" href="/office">← Volver a la oficina</a><header><small>PEPTIBRA / ETIQUETAS DE LABORATORIO</small><h1>Plantilla para NIIMBOT M2</h1><p>Acabados para NIIMBOT M2 · Exportación a 300 dpi</p></header>
 <div class="layout"><section aria-label="Campos editables">
 <div class="library"><button id="newPreset" type="button">Nuevo</button><h2>Etiquetas guardadas</h2><div class="save-row"><input id="presetName" maxlength="100" placeholder="Nombre del producto o etiqueta"><button class="primary" id="savePreset">Guardar</button></div><small class="library-status" id="libraryStatus">Cargando biblioteca…</small><div class="preset-list" id="presetList"></div></div>
-<label>Diseño<select id="design"><option value="a">A · Índice</option><option value="b">B · Ficha</option><option value="c">C · Registro</option><option value="d">D · Banda de lote</option><option value="e">E · Placa de marca</option><option value="f">F · Curva de catálogo</option><option value="g">G · Ola dinámica</option><option value="h">H · Red molecular</option><option value="i">I · Clínica hexagonal</option><option value="j">J · Holográfica modular</option><option value="k">K · Serie cromática</option></select></label>
+<label>Tamaño de etiqueta<select id="labelSize"><option value="standard">40 × 20 mm</option><option value="large">50 × 30 mm</option><option value="custom" hidden>Medidas personalizadas</option></select></label>
+<label>Diseño<select id="design"><option value="a">A · Índice</option><option value="b">B · Ficha</option><option value="c">C · Registro</option><option value="d">D · Banda de lote</option><option value="e">E · Placa de marca</option><option value="f">F · Curva de catálogo</option><option value="g">G · Ola dinámica</option><option value="h">H · Red molecular</option><option value="i">I · Clínica hexagonal</option><option value="j">J · Holográfica modular</option><option value="k">K · Serie cromática</option><option value="l" hidden>L · Ficha ampliada</option></select></label>
 <label>Material y ribón<select id="finish"><option value="auto">Sugerido para el diseño</option><option value="whiteBlack">Blanco · negro</option><option value="whiteSplit">Blanco · negro y rojo</option><option value="blackGold">Negro · dorado</option><option value="holoBlack">Plateado holográfico · negro</option><option value="holoSplit">Plateado holográfico · negro y rojo</option></select></label>
 <label>Logo<select id="logo"><option value="peptibra">Peptibra</option><option value="fitavenue">Fit Avenue</option><option value="monthyva">Monthyva</option><option value="mrpeptidos">Mr. Péptidos</option><option value="pepphreak">PepPhreak</option></select></label>
 <div class="row"><label>Ancho (mm)<input id="width" type="number" min="20" max="50" step=".1" value="40"></label><label>Alto (mm)<input id="height" type="number" min="9" max="240" step=".1" value="20"></label></div>
@@ -64,6 +65,8 @@ let qrImage = null, qrMatrix = null, qrError = '', allowed = false;
 let defaultPositions = {};
 let editorVersion = 0, presets = [], activePresetId = '', textOffsets = {}, textHitboxes = [], selectedTextId = '', dragState = null;
 const presetFields = ['design','finish','width','height','split','logo','brand','code','amount','lot','form','use','temp','note1','note2','coaUrl','qrScale'];
+const largeDesign = 'l';
+let smallDesign = 'a';
 const presetDefaults = Object.fromEntries(presetFields.map(id => [id, el(id).value]));
 const presetData = () => ({...Object.fromEntries(presetFields.map(id => [id, value(id)])),textPositions:JSON.stringify(textOffsets)});
 const libraryMessage = (message, warn=false) => { el('libraryStatus').textContent=message; el('libraryStatus').className='library-status'+(warn?' warn':''); };
@@ -81,9 +84,44 @@ function drawPresets() {
     row.append(open,copy,remove); el('presetList').append(row);
   });
 }
+function syncLabelSize() {
+  const large = value('design') === largeDesign;
+  const standard = Number(value('width')) === 40 && Number(value('height')) === 20;
+  if (!large) smallDesign = value('design');
+  el('labelSize').value = large ? 'large' : standard ? 'standard' : 'custom';
+  el('labelSize').options[2].hidden = large || standard;
+  el('design').querySelector('option[value=l]').hidden = !large;
+  el('design').disabled = el('width').readOnly = el('height').readOnly = large;
+}
+function changeLabelSize() {
+  const size = value('labelSize');
+  const large = size === 'large';
+  if (size === 'custom' || (large && value('design') === largeDesign)) return;
+  const source = presets.find(preset => preset.id === activePresetId);
+  if (source) {
+    editorVersion++;
+    activePresetId = '';
+    el('presetName').value = source.name.slice(0, 87) + (large ? ' · 50 × 30 mm' : ' · 40 × 20 mm');
+  }
+  el('design').value = large ? largeDesign : smallDesign;
+  el('width').value = large ? '50' : '40';
+  el('height').value = large ? '30' : '20';
+  if (source || large) {
+    const prefix = value('design') + ':';
+    const targetDefaults = Object.fromEntries(Object.entries(defaultPositions).filter(([key]) => key.startsWith(prefix)));
+    textOffsets = {...targetDefaults,...textOffsets};
+  }
+  // The ribbon split belongs to the original stock.
+  el('split').value = '';
+  selectedTextId = '';
+  refresh();
+  drawPresets();
+  if (source) libraryMessage('Copia de '+source.name+'. Guárdala como etiqueta nueva.');
+}
 function newPreset(){
   editorVersion++;
   activePresetId='';
+  smallDesign=presetDefaults.design;
   el('presetName').value='';
   presetFields.forEach(id=>{el(id).value=presetDefaults[id];});
   textOffsets={...defaultPositions};
@@ -100,7 +138,7 @@ function newPreset(){
 }
 function openPreset(preset){
   editorVersion++;
-  activePresetId=preset.id; el('presetName').value=preset.name;
+  activePresetId=preset.id; smallDesign=presetDefaults.design; el('presetName').value=preset.name;
   presetFields.forEach(id=>{el(id).value=preset.data[id] ?? presetDefaults[id];});
   el('qrScale').value=preset.data.qrScale || el('qrScale').defaultValue;
   try{textOffsets=JSON.parse(preset.data.textPositions||'{}')||{};}catch{textOffsets={};}
@@ -218,8 +256,8 @@ async function updateQr() {
     if (request === qrRequest) { qrPending = false; refresh(); }
   }
 }
-const names = {a:'indice', b:'ficha', c:'registro', d:'banda', e:'placa', f:'curva',g:'ola',h:'molecular',i:'clinica',j:'modular',k:'cromatica'};
-const suggested = {a:'whiteSplit',b:'whiteBlack',c:'holoBlack',d:'whiteBlack',e:'blackGold',f:'holoSplit',g:'whiteSplit',h:'blackGold',i:'whiteBlack',j:'holoBlack',k:'holoBlack'};
+const names = {a:'indice', b:'ficha', c:'registro', d:'banda', e:'placa', f:'curva',g:'ola',h:'molecular',i:'clinica',j:'modular',k:'cromatica',l:'ampliada'};
+const suggested = {a:'whiteSplit',b:'whiteBlack',c:'holoBlack',d:'whiteBlack',e:'blackGold',f:'holoSplit',g:'whiteSplit',h:'blackGold',i:'whiteBlack',j:'holoBlack',k:'holoBlack',l:'whiteBlack'};
 const finishes = {
   whiteBlack: {label:'Blanco con ribón negro'},
   whiteSplit: {label:'Blanco con ribón negro a la izquierda y rojo a la derecha',split:true},
@@ -580,6 +618,27 @@ function render(canvas, mono = false, showGuide = false) {
     brandLockup(rail+trim,y(.12),railWidth-trim,y(.28)-y(.12),k);
     completeDetails(edge,content,k,r,false);
     if (q) placeQr(rail+(railWidth-q)/2,qy,q);
+  } else if (d === largeDesign) {
+    const rail = finish.split ? Math.max(R,W*.60) : W*.60;
+    const railWidth = W-edge-rail;
+    const contentWidth = rail-edge-unit;
+    const splitPad = px(.7);
+    const qy = y(.13);
+    const qrSpace = Math.min(railWidth-2*splitPad,y(.70)-qy);
+    const q = hasQr() ? qrSize(qrSpace,qrSpace,qy) : 0;
+    brandLockup(edge,y(.02),contentWidth,y(.17)-y(.02),k);
+    line(edge,y(.20),contentWidth,stroke,k);
+    type(code,edge,y(.35),54,contentWidth,k,900);
+    type(amount,edge,y(.52),26,contentWidth,k,800);
+    line(edge,y(.61),contentWidth,2,k);
+    type(lot,edge,y(.69),17,contentWidth,k,700,'Consolas');
+    type(value('form'),edge,y(.80),17,contentWidth,k);
+    typeUsage(value('use'),edge,y(.93),22,contentWidth,k);
+    line(rail-splitPad,y(.09),2,y(.94)-y(.09),k);
+    if (q) placeQr(rail+(railWidth-q)/2,qy,q);
+    const detailY = q ? [.75,.85,.95] : [.35,.57,.77];
+    type(value('temp'),rail+railWidth,y(detailY[0]),19,railWidth,k,800,'Arial','right');
+    notes(rail,railWidth,detailY[1],detailY[2],k);
   } else if (d === 'k') {
     const full = W-2*edge;
     const barWidth = full*.29;
@@ -685,6 +744,7 @@ function render(canvas, mono = false, showGuide = false) {
   return {W,H,issues,hitboxes,textFields};
 }
 function refresh() {
+  syncLabelSize();
   const result=render(el('preview'),false,true);
   textHitboxes=result.hitboxes||[];
   const fields=result.textFields||[];
@@ -756,7 +816,8 @@ for (const id of ['coaUrl','code','lot']) el(id).addEventListener('input',()=>{
   refresh();
 });
 el('generateQr').onclick=updateQr;
-document.querySelectorAll('input:not([type=file]):not(#coaUrl):not(#code):not(#lot):not(#textSize),select:not(#textField):not(#textFont)').forEach(input=>input.addEventListener('input',refresh));
+el('labelSize').onchange=changeLabelSize;
+document.querySelectorAll('input:not([type=file]):not(#coaUrl):not(#code):not(#lot):not(#textSize),select:not(#textField):not(#textFont):not(#labelSize)').forEach(input=>input.addEventListener('input',refresh));
 const preview=el('preview');
 const canvasPoint=event=>{const rect=preview.getBoundingClientRect();return{x:(event.clientX-rect.left)*preview.width/rect.width,y:(event.clientY-rect.top)*preview.height/rect.height};};
 preview.addEventListener('pointerdown',event=>{
