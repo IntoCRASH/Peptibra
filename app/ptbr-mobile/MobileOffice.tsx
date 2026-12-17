@@ -87,9 +87,16 @@ export default function MobileOffice({
   const load = useCallback(async () => {
     setLoading(true);
     await fetch("/api/exchange-rate").catch(() => null);
-    const r = await fetch("/api/mobile");
+    const r = await fetch("/api/mobile", { cache: "no-store" });
     const j = await r.json();
-    if (!r.ok) setError(j.error || "No se pudo cargar");
+    if (!r.ok) {
+      if (r.status === 401 || r.status === 403) {
+        setData({});
+        setSelected(null);
+        setModal(null);
+      }
+      setError(j.error || "No se pudo cargar");
+    }
     else {
       setData(j);
       setError("");

@@ -4,7 +4,7 @@ import {CorporateFooter,CorporateHeader,PrintToolbar} from "../../print-shared";
 import "../../print-resilience.css";
 type Row=Record<string,unknown>; const n=(v:unknown)=>Number(v||0), usd=(v:unknown)=>`$${n(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}`;
 export default function InvoicePrint({id}:{id:string}){
- const [data,setData]=useState<Record<string,Row[]>>({}); useEffect(()=>{fetch("/api/mobile").then(r=>r.json()).then(setData)},[]);
+ const [data,setData]=useState<Record<string,Row[]>>({}); useEffect(()=>{fetch("/api/mobile",{cache:"no-store"}).then(r=>r.json()).then(setData)},[]);
  const invoice=(data.invoices||[]).find(x=>String(x.id)===id),items=(data.invoiceItems||[]).filter(x=>String(x.invoice_id)===id),products=data.products||[],payments=(data.payments||[]).filter(x=>String(x.invoice_id)===id);
  if(!invoice)return <main className="print-document loading">Cargando factura…</main>;
  const courtesyTotal=items.reduce((sum,item)=>sum+(item.courtesy?n(item.courtesy_unit_price)*n(item.quantity):0),0);

@@ -113,6 +113,20 @@
 .delivery-status-card > div { display: grid; gap: 4px; }
 .delivery-status-card small { color: #8c2944; font-weight: 900; letter-spacing: .08em; }
 .delivery-status-card span { color: #66717d; font-size: .84rem; }
+.delivery-status-card > button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid #087653;
+  border-radius: 11px;
+  background: #087653;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+.delivery-status-card > button:hover { background: #065d42; }
+.delivery-status-card > button.secondary { border-color: #936100; color: #734b00; background: #fff3d8; }
+.delivery-status-card > button.secondary:hover { background: #ffe7ad; }
+.delivery-status-card > button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
 .invoice-commission-note { display: grid; grid-template-columns: 1fr auto; gap: 3px 16px; padding: 13px 16px; border-radius: 14px; background: #f5eef1; }
 .invoice-commission-note small { grid-column: 1 / -1; color: #6d6870; }
 .invoice-commission-note button { grid-column: 1 / -1; justify-self: start; margin-top: 7px; border: 0; border-radius: 11px; padding: 10px 14px; background: #c8103b; color: #fff; font-weight: 900; cursor: pointer; }

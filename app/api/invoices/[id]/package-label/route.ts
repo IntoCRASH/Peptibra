@@ -4,6 +4,7 @@ import { create as createFont, type Font } from "fontkit";
 import QRCode from "qrcode";
 import sharp from "sharp";
 import { d1 } from "@/lib/cloudflare/d1";
+import { canViewInvoice } from "@/lib/invoice-access";
 import { getAuthorizedUser } from "@/app/chatgpt-auth";
 import { invoiceClientName, invoiceForDocument, saveInvoiceDocument } from "@/lib/invoice-document";
 
@@ -42,7 +43,7 @@ export async function GET(request: Request, { params }: { params: Promise<{id:st
   if(!Number.isSafeInteger(id)||id<1) return new Response("Factura no encontrada",{status:404});
   try {
     const invoice=await invoiceForDocument(id);
-    if(!invoice||(user.role!=="admin"&&(!user.teamId||Number(invoice.seller_id)!==user.teamId))){
+    if(!invoice||!canViewInvoice(user,invoice.seller_id)){
       return new Response("Factura no encontrada",{status:404});
     }
     const [document, client, font] = await Promise.all([

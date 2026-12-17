@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment -- Authorization and payloads are validated at runtime. */
 // @ts-nocheck -- Dynamic cloud-record adapter; authorization and payloads are validated at runtime.
 import { after } from "next/server";
+import { canViewInvoice, visibleInvoiceNotificationKeys } from "@/lib/invoice-access";
 import { ensureClientCityColumn } from "@/lib/client-city-schema";
 import { getAuthorizedUser } from "@/app/chatgpt-auth";
 import { pgDb } from "@/db/postgres-compat";
@@ -8,7 +9,7 @@ import { cloudDb } from "@/lib/cloudflare/supabase-compat";
 import { ensureEnterpriseSchema } from "@/lib/enterprise-schema";
 
 type Data = Record<string, unknown>;
-const json = (data: unknown, status = 200) => Response.json(data, { status });
+const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 const num = (v: unknown, fallback = 0) => Number.isFinite(Number(v)) ? Number(v) : fallback;
 const str = (v: unknown) => String(v ?? "").trim();
 type LoyaltyEvent={key:string,type:"purchase"|"referral"|"redeem",client_id:number,pct:number,date:string};
@@ -34,9 +35,16 @@ export async function GET() {
   await ensureEnterpriseSchema();
   const supabase=cloudDb;
   const table=async(name:string)=>{const {data,error}=await supabase.from(name).select("*");if(error)throw error;return data as Data[]};
+  const loadVisibleInvoiceRows = async () => {
+    if (user.role === "admin") return table("invoices");
+    if (!canViewInvoice(user, user.teamId)) return [];
+    const { data, error } = await supabase.from("invoices").select("*").eq("seller_id", user.teamId);
+    if (error) throw error;
+    return (data || []) as Data[];
+  };
   try {
   const [productRows,profiles,balances,inventoryMovements,teamRows,clientRows,rawInvoiceRows,invoiceItems,payments,cashRows,supplierRows,purchaseRows,calculations,protocols,internalWithdrawals,withdrawalPayments,settings,legacySales,inventoryLots,inventoryLotMovements,initialLoyaltyRewards,auditLog] = await Promise.all([
-    table("products"),table("product_profiles"),table("inventory_balances"),table("inventory_movements"),table("team"),table("clients"),table("invoices"),table("invoice_items"),table("payments"),table("cash_movements"),table("suppliers"),table("purchases"),table("calculations"),table("protocols"),table("internal_withdrawals"),table("internal_withdrawal_payments"),table("app_settings"),table("legacy_sales"),table("inventory_lots"),table("inventory_lot_movements"),table("loyalty_rewards"),table("audit_log"),
+    table("products"),table("product_profiles"),table("inventory_balances"),table("inventory_movements"),table("team"),table("clients"),loadVisibleInvoiceRows(),table("invoice_items"),table("payments"),table("cash_movements"),table("suppliers"),table("purchases"),table("calculations"),table("protocols"),table("internal_withdrawals"),table("internal_withdrawal_payments"),table("app_settings"),table("legacy_sales"),table("inventory_lots"),table("inventory_lot_movements"),table("loyalty_rewards"),table("audit_log"),
   ]);
   let loyaltyRewards=initialLoyaltyRewards;
   const rewardRows:Data[]=[];for(const client of clientRows){const referrals=clientRows.filter(row=>num(row.referred_by_client_id)===num(client.id)).length,earned=Math.floor(referrals/10);for(let milestone=1;milestone<=earned;milestone++)if(!loyaltyRewards.some(row=>num(row.client_id)===num(client.id)&&num(row.milestone)===milestone))rewardRows.push({client_id:num(client.id),milestone,reward_type:"Producto gratis por 10 referidos",status:"earned",earned_at:new Date().toISOString()})}if(rewardRows.length){const {error}=await supabase.from("loyalty_rewards").upsert(rewardRows,{onConflict:"client_id,milestone"});if(error)throw error;loyaltyRewards=await table("loyalty_rewards")}
@@ -61,7 +69,7 @@ export async function GET() {
   const commissionSummaryFor=(member:Data)=>{const rate=Math.max(0,Math.min(100,num(member.commission))),sales=invoiceRows.filter(invoice=>num(invoice.seller_id)===num(member.id)),invoiced=sales.reduce((sum,invoice)=>sum+num(invoice.total),0),collected=sales.reduce((sum,invoice)=>sum+num(invoice.paid),0),pendingCollection=sales.reduce((sum,invoice)=>sum+num(invoice.balance),0),commissionTotal=invoiced*rate/100,commissionEarned=collected*rate/100,commissionPendingCollection=pendingCollection*rate/100,commissionPaid=cashRows.filter(row=>str(row.category)==="Pago comisión"&&num(row.partner_id)===num(member.id)).reduce((sum,row)=>sum+num(row.amount),0);return{sales_count:sales.length,sales_total:invoiced,sales_collected:collected,sales_pending:pendingCollection,commission_total:commissionTotal,commission_earned:commissionEarned,commission_pending_collection:commissionPendingCollection,commission_paid:commissionPaid,commission_due:Math.max(0,commissionEarned-commissionPaid)}};
   const team=teamRows.filter(x=>Number(x.active)===1).map(x=>({...x,partner_name:teamMap.get(Number(x.partner_id))?.name??null,...(str(x.role)==="Vendedor"?commissionSummaryFor(x):{})}));
   const loyaltySetting=(key:string,fallback:string)=>String(settings.find(x=>x.key===key)?.value??fallback),loyaltyEnabled=loyaltySetting("lealtad_activa","1")==="1",loyaltyPct=5;let events=parseLoyaltyEvents(loyaltySetting("lealtad_movimientos_json","[]"));
-  if(!settings.some(x=>x.key==="lealtad_ledger_v1")){events=[];for(const invoice of [...invoiceRows].sort((a,b)=>`${a.created_at}|${a.id}`.localeCompare(`${b.created_at}|${b.id}`))){if(num(invoice.loyalty_discount_pct)>0)events.push({key:`redeem:${invoice.id}`,type:"redeem",client_id:num(invoice.client_id),pct:num(invoice.loyalty_discount_pct),date:String(invoice.created_at||"")});else if(num(invoice.discount)<=.005)events.push({key:`purchase:${invoice.id}`,type:"purchase",client_id:num(invoice.client_id),pct:loyaltyPct,date:String(invoice.created_at||"")})}for(const client of clientRows)if(num(client.referred_by_client_id))events.push({key:`referral:${client.id}`,type:"referral",client_id:num(client.referred_by_client_id),pct:loyaltyPct,date:String(client.created_at||"")});const updatedAt=new Date().toISOString();await supabase.from("app_settings").upsert([{key:"lealtad_movimientos_json",value:JSON.stringify(events),updated_at:updatedAt},{key:"lealtad_ledger_v1",value:"1",updated_at:updatedAt}],{onConflict:"key"})}
+  if(!settings.some(x=>x.key==="lealtad_ledger_v1")){const ledgerInvoices=user.role==="admin"?invoiceRows:await table("invoices");events=[];for(const invoice of [...ledgerInvoices].sort((a,b)=>`${a.created_at}|${a.id}`.localeCompare(`${b.created_at}|${b.id}`))){if(num(invoice.loyalty_discount_pct)>0)events.push({key:`redeem:${invoice.id}`,type:"redeem",client_id:num(invoice.client_id),pct:num(invoice.loyalty_discount_pct),date:String(invoice.created_at||"")});else if(num(invoice.discount)<=.005)events.push({key:`purchase:${invoice.id}`,type:"purchase",client_id:num(invoice.client_id),pct:loyaltyPct,date:String(invoice.created_at||"")})}for(const client of clientRows)if(num(client.referred_by_client_id))events.push({key:`referral:${client.id}`,type:"referral",client_id:num(client.referred_by_client_id),pct:loyaltyPct,date:String(client.created_at||"")});const updatedAt=new Date().toISOString();await supabase.from("app_settings").upsert([{key:"lealtad_movimientos_json",value:JSON.stringify(events),updated_at:updatedAt},{key:"lealtad_ledger_v1",value:"1",updated_at:updatedAt}],{onConflict:"key"})}
   const fixedDiscountFor=(clientId:number)=>Math.min(100,Math.max(0,num(settings.find(x=>x.key===`client_fixed_discount:${clientId}`)?.value))),statsFor=(clientId:number,excludeId=0)=>{const owned=invoiceRows.filter(x=>num(x.client_id)===clientId&&num(x.id)!==excludeId&&(user.role==="admin"||num(x.seller_id)===num(user.teamId))),purchases=owned.length,spent=owned.reduce((s,x)=>s+num(x.total),0),referrals=clientRows.filter(x=>num(x.referred_by_client_id)===clientId).length,client=clientRows.find(x=>num(x.id)===clientId),active=loyaltyEnabled&&num(client?.loyalty_enabled,1),fixedDiscount=fixedDiscountFor(clientId),rate=active&&fixedDiscount<=.005?loyaltyTier(purchases):0,nextRate=active&&fixedDiscount<=.005?loyaltyTier(purchases+1):0,clientRewards=loyaltyRewards.filter(x=>num(x.client_id)===clientId),availableRewards=clientRewards.filter(x=>str(x.status)==="earned").length;return{purchase_count:purchases,lifetime_value:spent,qualified_referrals:referrals,referral_free_products:active?clientRewards.length:0,referral_free_products_available:active?availableRewards:0,referral_free_products_redeemed:active?clientRewards.filter(x=>str(x.status)==="redeemed").length:0,referrals_to_next_free_product:active?(10-referrals%10)%10:0,fixed_discount_pct:fixedDiscount,loyalty_discount_pct:rate,loyalty_next_discount_pct:nextRate}};
   let clients=clientRows.filter(x=>Number(x.active)===1).map(x=>({...x,...statsFor(num(x.id))})).sort((a,b)=>num(b.purchase_count)-num(a.purchase_count)||num(b.lifetime_value)-num(a.lifetime_value));
   const inactiveClients=user.role==="admin"?clientRows.filter(x=>Number(x.active)!==1).map(x=>({...x,...statsFor(num(x.id))})).sort((a,b)=>str(a.first_name).localeCompare(str(b.first_name),"es")):[];
@@ -79,7 +87,7 @@ export async function GET() {
     // Cada cuenta ve únicamente su operación personal. La relación vendedor-socio
     // sirve para propiedad financiera, no para mezclar paneles ni inventarios.
     const allowedSellerIds=user.teamId?[user.teamId]:[];
-    invoices=invoices.filter(x=>allowedSellerIds.includes(Number(x.seller_id)));
+    invoices=invoices.filter(x=>canViewInvoice(user,x.seller_id));
     const invoiceIds=new Set(invoices.map(x=>Number(x.id))),clientIds=new Set(invoices.map(x=>Number(x.client_id)));
     visibleItems=cleanInvoiceItems.filter(x=>invoiceIds.has(Number(x.invoice_id)));
     visiblePayments=payments.filter(x=>invoiceIds.has(Number(x.invoice_id)));
@@ -127,6 +135,9 @@ export async function GET() {
   const productSales=Object.fromEntries([...salesByProduct].map(([productId,quantity])=>[String(productId),quantity]));
   const currentExchangeRate={rate:num(settings.find(x=>x.key==="dop_sell_rate")?.value,60),date:str(settings.find(x=>x.key==="dop_rate_date")?.value),source:str(settings.find(x=>x.key==="dop_rate_source")?.value)||"Última tasa válida"},bacRules={enabled:str(settings.find(x=>x.key==="bac_free_enabled")?.value)!=="0",threshold:Math.max(0,num(settings.find(x=>x.key==="bac_free_threshold_usd")?.value,200))};
   let notificationReads:string[]=[],notificationDismissed:string[]=[];try{const parsed=JSON.parse(str(settings.find(x=>x.key===`notification_reads:${user.userId}`)?.value)||"[]");if(Array.isArray(parsed))notificationReads=parsed.map(str).filter(Boolean)}catch{}try{const parsed=JSON.parse(str(settings.find(x=>x.key===`notification_dismissed:${user.userId}`)?.value)||"[]");if(Array.isArray(parsed))notificationDismissed=parsed.map(str).filter(Boolean)}catch{}
+  const notificationInvoiceIds = new Set(invoices.map(invoice => Number(invoice.id)));
+  notificationReads = visibleInvoiceNotificationKeys(user, notificationReads, notificationInvoiceIds);
+  notificationDismissed = visibleInvoiceNotificationKeys(user, notificationDismissed, notificationInvoiceIds);
   const byProductForCourtesy=byId(productRows);
   const displayInvoiceItems=visibleItems.map(item=>{
     const productId=num(item.product_id),product=byProductForCourtesy.get(productId);
@@ -148,7 +159,7 @@ export async function POST(request: Request) {
   const adminOnly=new Set(["createProduct","updateProduct","saveProductFamily","transferInventory","archive","cashMovement","payInvoiceCommission","deleteCashMovement","deleteCashMovements","saveSupplier","savePurchase","deletePurchase","saveCalculation","saveSetting","saveLoyaltySettings","saveWithdrawal","payWithdrawal","deleteWithdrawal","reversePayments","reversePayment","deleteInvoice","confirmPeptibraPayment","saveInventoryLot","redeemReferralReward","restoreReferralReward"]);
   if(user.role!=="admin"&&adminOnly.has(action))return json({error:"Esta operación está reservada para administración."},403);
   const canUseSeller=async(sellerId:number)=>user.role==="admin"||Boolean(user.teamId&&sellerId===user.teamId);
-  const canUseInvoice=async(invoiceId:number)=>{if(user.role==="admin")return true;const invoice=await one("invoices",invoiceId);return Boolean(invoice&&user.teamId&&Number(invoice.seller_id)===user.teamId)};
+  const canUseInvoice=async(invoiceId:number)=>{if(user.role==="admin")return true;const invoice=await one("invoices",invoiceId);return Boolean(invoice&&canViewInvoice(user,invoice.seller_id))};
   const inventoryOwnerTeamId=async()=>{if(user.role!=="admin")return num(user.teamId);const {data:configured,error}=await cloud.from("app_settings").select("value").eq("key","admin_inventory_team_id").maybeSingle();if(error)throw error;if(num(configured?.value))return num(configured?.value);const {data:members, error:teamError}=await cloud.from("team").select("id,name,active");if(teamError)throw teamError;return num((members||[]).find(member=>num(member.active)===1&&str(member.name).toLocaleLowerCase("es").includes("pedro cruz"))?.id)};
   const invoiceInventoryLocation=async(invoiceId:number,fallbackSellerId:number)=>{const {data,error}=await cloud.from("app_settings").select("value").eq("key",`invoice_inventory_location:${invoiceId}`).maybeSingle();if(error)throw error;return str(data?.value)||`VENDEDOR:${fallbackSellerId}`};
 	  const canUseClient=async(clientId:number)=>{if(user.role==="admin")return true;const client=await one("clients",clientId);if(!client||!user.teamId)return false;if(Number(client.owner_team_id))return Number(client.owner_team_id)===user.teamId;const {data:linked}=await cloud.from("invoices").select("id").eq("client_id",clientId).eq("seller_id",user.teamId).limit(1).maybeSingle();return Boolean(linked)};
