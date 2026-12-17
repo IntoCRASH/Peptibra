@@ -20,7 +20,7 @@ ${labelFonts.map(font => `@font-face{font-family:"${font.name}";src:url("/fonts/
 <div class="layout"><section aria-label="Campos editables">
 <div class="library"><button id="newPreset" type="button">Nuevo</button><h2>Etiquetas guardadas</h2><div class="save-row"><input id="presetName" maxlength="100" placeholder="Nombre del producto o etiqueta"><button class="primary" id="savePreset">Guardar</button></div><small class="library-status" id="libraryStatus">Cargando biblioteca…</small><div class="preset-list" id="presetList"></div></div>
 <label>Tamaño de etiqueta<select id="labelSize"><option value="standard">40 × 20 mm</option><option value="large">50 × 30 mm</option><option value="custom" hidden>Medidas personalizadas</option></select></label>
-<label>Diseño<select id="design"><option value="a">A · Índice</option><option value="b">B · Ficha</option><option value="c">C · Registro</option><option value="d">D · Banda de lote</option><option value="e">E · Placa de marca</option><option value="f">F · Curva de catálogo</option><option value="g">G · Ola dinámica</option><option value="h">H · Red molecular</option><option value="i">I · Clínica hexagonal</option><option value="j">J · Holográfica modular</option><option value="k">K · Serie cromática</option><option value="l" hidden>L · Ficha ampliada</option></select></label>
+<label>Diseño<select id="design"><option value="a">A · Índice</option><option value="b">B · Ficha</option><option value="c">C · Registro</option><option value="d">D · Banda de lote</option><option value="e">E · Placa de marca</option><option value="f">F · Curva de catálogo</option><option value="g">G · Ola dinámica</option><option value="h">H · Red molecular</option><option value="i">I · Clínica hexagonal</option><option value="j">J · Holográfica modular</option><option value="k">K · Serie cromática</option><option value="l" hidden>L · Ficha ampliada</option><option value="m" hidden>A · Índice (50 × 30 mm)</option></select></label>
 <label>Material y ribón<select id="finish"><option value="auto">Sugerido para el diseño</option><option value="whiteBlack">Blanco · negro</option><option value="whiteSplit">Blanco · negro y rojo</option><option value="blackGold">Negro · dorado</option><option value="holoBlack">Plateado holográfico · negro</option><option value="holoSplit">Plateado holográfico · negro y rojo</option></select></label>
 <label>Logo<select id="logo"><option value="peptibra">Peptibra</option><option value="fitavenue">Fit Avenue</option><option value="monthyva">Monthyva</option><option value="mrpeptidos">Mr. Péptidos</option><option value="pepphreak">PepPhreak</option></select></label>
 <div class="row"><label>Ancho (mm)<input id="width" type="number" min="20" max="50" step=".1" value="40"></label><label>Alto (mm)<input id="height" type="number" min="9" max="240" step=".1" value="20"></label></div>
@@ -66,6 +66,8 @@ let defaultPositions = {};
 let editorVersion = 0, presets = [], activePresetId = '', textOffsets = {}, textHitboxes = [], selectedTextId = '', dragState = null;
 const presetFields = ['design','finish','width','height','split','logo','brand','code','amount','lot','form','use','temp','note1','note2','coaUrl','qrScale'];
 const largeDesign = 'l';
+const largeIndexDesign = 'm';
+const isLargeDesign = design => design === largeDesign || design === largeIndexDesign;
 let smallDesign = 'a';
 const presetDefaults = Object.fromEntries(presetFields.map(id => [id, el(id).value]));
 const presetData = () => ({...Object.fromEntries(presetFields.map(id => [id, value(id)])),textPositions:JSON.stringify(textOffsets)});
@@ -85,25 +87,31 @@ function drawPresets() {
   });
 }
 function syncLabelSize() {
-  const large = value('design') === largeDesign;
+  const large = isLargeDesign(value('design'));
   const standard = Number(value('width')) === 40 && Number(value('height')) === 20;
   if (!large) smallDesign = value('design');
   el('labelSize').value = large ? 'large' : standard ? 'standard' : 'custom';
   el('labelSize').options[2].hidden = large || standard;
-  el('design').querySelector('option[value=l]').hidden = !large;
-  el('design').disabled = el('width').readOnly = el('height').readOnly = large;
+  for (const option of el('design').options) {
+    const available = isLargeDesign(option.value) === large;
+    option.hidden = option.disabled = !available;
+  }
+  el('width').readOnly = el('height').readOnly = large;
 }
 function changeLabelSize() {
   const size = value('labelSize');
   const large = size === 'large';
-  if (size === 'custom' || (large && value('design') === largeDesign)) return;
+  if (size === 'custom' || (large && isLargeDesign(value('design')))) return;
   const source = presets.find(preset => preset.id === activePresetId);
   if (source) {
     editorVersion++;
     activePresetId = '';
     el('presetName').value = source.name.slice(0, 87) + (large ? ' · 50 × 30 mm' : ' · 40 × 20 mm');
   }
-  el('design').value = large ? largeDesign : smallDesign;
+  const targetDesign = large
+    ? (smallDesign === 'a' ? largeIndexDesign : largeDesign)
+    : smallDesign;
+  el('design').value = targetDesign;
   el('width').value = large ? '50' : '40';
   el('height').value = large ? '30' : '20';
   if (source || large) {
@@ -171,7 +179,7 @@ async function savePositions(){
     if(!response.ok)throw new Error(body.error);
     defaultPositions=Object.fromEntries(Object.entries(defaultPositions).filter(([id])=>!id.startsWith(prefix)));
     Object.assign(defaultPositions,body.positions);
-    el('positionsStatus').textContent='Posiciones predeterminadas guardadas para la plantilla '+design.toUpperCase()+'.';
+    el('positionsStatus').textContent='Posiciones predeterminadas guardadas para '+el('design').querySelector('option[value='+design+']').textContent+'.';
   } catch(error) {
     el('positionsStatus').textContent=error.message || 'No se pudieron guardar las posiciones.';
   } finally {
@@ -256,8 +264,8 @@ async function updateQr() {
     if (request === qrRequest) { qrPending = false; refresh(); }
   }
 }
-const names = {a:'indice', b:'ficha', c:'registro', d:'banda', e:'placa', f:'curva',g:'ola',h:'molecular',i:'clinica',j:'modular',k:'cromatica',l:'ampliada'};
-const suggested = {a:'whiteSplit',b:'whiteBlack',c:'holoBlack',d:'whiteBlack',e:'blackGold',f:'holoSplit',g:'whiteSplit',h:'blackGold',i:'whiteBlack',j:'holoBlack',k:'holoBlack',l:'whiteBlack'};
+const names = {a:'indice', b:'ficha', c:'registro', d:'banda', e:'placa', f:'curva',g:'ola',h:'molecular',i:'clinica',j:'modular',k:'cromatica',l:'ampliada',m:'indice'};
+const suggested = {a:'whiteSplit',b:'whiteBlack',c:'holoBlack',d:'whiteBlack',e:'blackGold',f:'holoSplit',g:'whiteSplit',h:'blackGold',i:'whiteBlack',j:'holoBlack',k:'holoBlack',l:'whiteBlack',m:'whiteSplit'};
 const finishes = {
   whiteBlack: {label:'Blanco con ribón negro'},
   whiteSplit: {label:'Blanco con ribón negro a la izquierda y rojo a la derecha',split:true},
@@ -478,7 +486,7 @@ function render(canvas, mono = false, showGuide = false) {
     } else typeUsage(use,L,y(.88),20,meta,k);
     placeQr(qx,qy,q);
   }
-  if (d === 'a') {
+  if (d === 'a' || d === largeIndexDesign) {
     lockup();
     line(L,y(.20),left,stroke,k);
     type(value('form'),L,y(.30),19,left,k);
