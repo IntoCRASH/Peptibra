@@ -4,6 +4,7 @@ import { qrGeneratorSource } from "./qr-generator-source";
 // Standalone editor, served exclusively by the authenticated route.
 export const editorDocument = String.raw`<!doctype html>
 <html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f7f6f2">
 <title>Peptibra · Plantilla NIIMBOT M2</title>
 <style>
 ${labelFonts.map(font => `@font-face{font-family:"${font.name}";src:url("/fonts/labels/${font.id}.woff2") format("woff2");font-weight:${font.weights};font-style:normal;font-display:swap}`).join("\n")}
@@ -15,7 +16,58 @@ ${labelFonts.map(font => `@font-face{font-family:"${font.name}";src:url("/fonts/
 @media(max-width:520px){.typography-fields{grid-template-columns:1fr 1fr}.typography-fields label:first-child{grid-column:1/-1}}
 
 *{box-sizing:border-box}body{margin:0;background:#f2efeb;color:#211d1c;font:15px/1.5 Arial,sans-serif}main{max-width:1050px;margin:auto;padding:32px 22px}header{border-bottom:1px solid #cfc8c1;margin-bottom:26px;padding-bottom:17px}h1{font-size:36px;letter-spacing:-1.5px;line-height:1.12;margin:6px 0 10px}p{margin:0 0 12px}small{font-size:12px}.layout{display:grid;grid-template-columns:340px 1fr;gap:22px;align-items:start}section{background:#fff;border:1px solid #dcd5cf;border-radius:14px;padding:20px}label{display:grid;gap:3px;font-weight:bold;font-size:13px;margin-bottom:9px}input,select,button{border:1px solid #c7bdb6;border-radius:6px;font:inherit;background:white;color:inherit;padding:7px 9px;width:100%;min-width:0}input[type=file]{font-size:12px}.row,.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}button{cursor:pointer;font-weight:bold}button.primary{background:#211d1c;color:white;border-color:#211d1c}.check{display:flex;align-items:center;gap:7px}.check input{width:auto}.stage{background:#efebe7;padding:18px;border-radius:8px;margin-bottom:8px}canvas{display:block;width:100%;height:auto;background:white;box-shadow:0 4px 12px #38271d20;cursor:grab;touch-action:none}canvas.dragging{cursor:grabbing}.editor-hint{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;color:#685e58;font-size:12px}.editor-hint button{width:auto;padding:5px 9px;font-size:11px}#finish-note{font-size:13px;color:#544a45;margin:0 0 8px}#status{min-height:2.7em;font-size:13px;margin:12px 0;color:#544a45}#status.warn{color:#a8202b}li+li{margin-top:5px}ol{padding-left:19px;margin-bottom:0}details{margin-top:16px}summary{cursor:pointer;font-weight:bold}.library{margin-bottom:15px;padding:14px;background:#f8f5f2;border:1px solid #ded6d0;border-radius:10px}.library h2{margin:0 0 8px;font-size:16px}.save-row{display:grid;grid-template-columns:1fr auto;gap:7px}.save-row button{width:auto}.preset-list{display:grid;gap:6px;max-height:190px;margin-top:10px;overflow:auto}.preset{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;align-items:center;padding:7px;background:white;border:1px solid #ded6d0;border-radius:7px}.preset button{width:auto;padding:5px 8px}.preset .open{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.preset .delete{color:#a8202b}.library-status{display:block;min-height:18px;margin-top:6px;color:#685e58}.library-status.warn{color:#a8202b}@media(max-width:720px){.layout{grid-template-columns:1fr}h1{font-size:30px}}
-.back{display:inline-block;color:#8b1828;font-weight:bold;margin:0 0 13px;text-decoration:none}.back:hover{text-decoration:underline}button:disabled{opacity:.45;cursor:default}</style>
+.back{display:inline-block;color:#8b1828;font-weight:bold;margin:0 0 13px;text-decoration:none}.back:hover{text-decoration:underline}button:disabled{opacity:.45;cursor:default}
+/* Standalone editor chrome only. The label canvas uses its own drawing fonts. */
+:root{--paper:#f7f6f2;--ink:#292824;--sage:#245638;--line:#deded4;--soft:#edf3e9;--muted:#66665e;--heading:"Playfair Display",Georgia,serif}
+body{background:var(--paper);color:var(--ink);font:400 15px/1.5 Inter,system-ui,sans-serif;accent-color:var(--sage)}
+main{max-width:1140px;padding:28px clamp(14px,4vw,36px) 48px}
+.back{font:600 14px Inter,system-ui,sans-serif;color:var(--sage);padding:8px 0;margin-bottom:18px}
+header{border:0;margin-bottom:22px;padding:0}
+header small{font:600 11px Inter,system-ui,sans-serif;color:var(--sage);letter-spacing:.12em}
+h1,.library h2{font-family:var(--heading);font-weight:600;letter-spacing:-.028em;line-height:1.16}
+h1{font-size:clamp(26px,6vw,43px);margin:7px 0 9px;text-wrap:balance}
+header p{font-size:14px;color:var(--muted)}
+.layout{grid-template-columns:minmax(320px,380px) minmax(0,1fr);gap:20px}
+section,.library,.typography-panel{min-width:0;border:1px solid var(--line);border-radius:18px;background:#fff}
+section{padding:clamp(13px,2vw,22px)}
+label,summary,.typography-panel legend{font:550 14px/1.4 Inter,system-ui,sans-serif}
+label{gap:6px;margin-bottom:15px;min-width:0}
+input,select,button{font:450 15px/1.35 Inter,system-ui,sans-serif;min-height:44px;border-radius:11px;border-color:#d8d8ce;padding:10px 11px;color:var(--ink)}
+input[type=checkbox]{min-height:auto}
+input::placeholder{color:#74756f}
+button,.editor-hint button{font:600 13px/1.3 Inter,system-ui,sans-serif;color:var(--sage);background:var(--soft);border-color:transparent}
+button.primary{color:white;background:var(--sage);border-color:var(--sage)}
+button:enabled:hover{background:#e1ecdd}
+button.primary:enabled:hover{background:#173f2a}
+:focus-visible{outline:2px solid #538660;outline-offset:2px}
+button:disabled{opacity:.6}
+.library{padding:0 0 20px;border:0;border-radius:0;border-bottom:1px solid var(--line);margin-bottom:20px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 8px;align-items:center}
+.library h2{grid-column:1;grid-row:1;font-size:22px;margin:0}
+#newPreset{grid-column:2;grid-row:1;width:auto;min-height:40px}
+#newPreset:before{content:"+ ";font-size:16px}
+.library :is(.save-row,.library-status,.preset-list){grid-column:1/-1;min-width:0;margin:0}
+.save-row{grid-template-columns:1fr;gap:8px}
+.library-status,#finish-note,#status,.editor-hint{color:var(--muted);font-size:13px}
+.preset-list{gap:0;max-height:222px;scrollbar-width:thin;scrollbar-color:#c3d2c0 transparent}
+.preset{padding:5px 0;border:0;border-bottom:1px solid #eeeee7;border-radius:0;gap:6px}
+.preset button{min-height:42px;padding:7px 10px}
+.preset .open{background:transparent;color:var(--ink);font-size:14px;padding-left:5px}
+.preset .delete{width:40px;font-size:0;background:#fbf3ec;color:#925331;display:grid;place-items:center}
+.preset .delete:before{content:"";width:18px;height:18px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7'/%3E%3C/svg%3E") center/contain no-repeat}
+.preset .delete:enabled:hover{background:#f5e2d1}
+.stage{background:#efefe9;border-radius:14px;margin-bottom:14px}
+.editor-hint{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.editor-hint span{grid-column:1/-1}
+.editor-hint button{width:100%;height:100%}
+.typography-panel{padding:14px;margin:20px 0;background:#fafaf7;border-radius:14px}
+.typography-panel legend{color:var(--sage)}
+.actions,.row{grid-template-columns:repeat(2,minmax(0,1fr))}
+details{padding-top:16px;border-top:1px solid var(--line);font-size:14px}
+summary{color:var(--sage)}
+#status.warn,.library-status.warn{color:#94451f}
+@media(max-width:820px){.layout{grid-template-columns:minmax(0,1fr)}main{padding-top:14px}input:not([type=file]),select{font-size:16px}.back{margin-bottom:10px}}
+@media(max-width:390px){.library h2{font-size:19px}.preset button{padding-inline:6px}.preset .delete{width:36px}.actions{grid-template-columns:1fr}}
+</style>
 <main><a class="back" href="/office">← Volver a la oficina</a><header><small>PEPTIBRA / ETIQUETAS DE LABORATORIO</small><h1>Plantilla para NIIMBOT M2</h1><p>Acabados para NIIMBOT M2 · Exportación a 300 dpi</p></header>
 <div class="layout"><section aria-label="Campos editables">
 <div class="library"><button id="newPreset" type="button">Nuevo</button><h2>Etiquetas guardadas</h2><div class="save-row"><input id="presetName" maxlength="100" placeholder="Nombre del producto o etiqueta"><button class="primary" id="savePreset">Guardar</button></div><small class="library-status" id="libraryStatus">Cargando biblioteca…</small><div class="preset-list" id="presetList"></div></div>
