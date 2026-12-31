@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- Inventory images are user-managed remote assets. */
 "use client";
-import { House, ShoppingBag, Package, ClipboardList, Wallet, Ellipsis, Users, Award, HandCoins, Boxes, Receipt, Tags, UsersRound, Truck, Gift, History, Settings, Bell, Trash2, CircleCheck, FlaskConical, Search, X, Plus, Minus, ArrowUp, ArrowDown, ChevronRight, GripVertical, BookOpen, Printer, MessageCircle } from "lucide-react";
+import { House, ShoppingBag, Package, ClipboardList, Wallet, Ellipsis, Users, Award, HandCoins, Boxes, Receipt, Tags, UsersRound, Truck, Gift, History, Settings, Bell, Trash2, CircleCheck, FlaskConical, Search, X, Plus, Minus, ArrowUp, ArrowDown, ChevronRight, GripVertical, BookOpen, Printer, MessageCircle, Copy } from "lucide-react";
 import Image from "next/image";
 import "./mobile-enhancements.css";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -231,13 +231,13 @@ function ReminderDialog({draft,close}:{draft:BusinessReminder;close:()=>void}) {
     <dialog ref={dialog} onCancel={close} aria-labelledby="business-heading"
       style={{margin:"auto",width:"min(92vw,420px)",maxHeight:"90dvh",overflow:"auto",border:"1px solid #deded4",borderRadius:18,padding:20,background:"#fffefa",color:"#292824",fontSize:14}}>
       <h2 id="business-heading" style={{fontSize:23}}>Recordatorio de pago</h2>
-      <p style={{margin:"12px 0"}}>Cliente · +{draft.phone}</p>
+      <p style={{margin:"12px 0"}}>{draft.phone ? "Cliente · +" + draft.phone : "Sin teléfono válido. Copia el texto y pégalo en el chat del cliente."}</p>
       <textarea ref={messageField} readOnly aria-label="Mensaje de cobro" value={draft.message}
         style={{display:"block",width:"100%",height:"min(30dvh,220px)",border:"1px solid #deded4",borderRadius:12,padding:12,fontSize:15,lineHeight:1.45}} />
-      <p style={{margin:"12px 0"}}>{draft.sellerPhone && <>Número registrado del vendedor o socio · +{draft.sellerPhone}<br/></>}
+      {draft.phone && <><p style={{margin:"12px 0"}}>{draft.sellerPhone && <>Número registrado del vendedor o socio · +{draft.sellerPhone}<br/></>}
         Antes de enviar, verifica la cuenta activa en WhatsApp Business.</p>
-      <a href={businessChatLink(draft)} style={{display:"block",padding:13,textAlign:"center",background:"#235837",borderRadius:12,color:"white",fontWeight:600}}>Abrir WhatsApp Business</a>
-      <p role="status" style={{margin:"10px 0",fontSize:13}}>{status || "Si no se abre, copia el mensaje y abre Business manualmente."}</p>
+      <a href={businessChatLink(draft)} style={{display:"block",padding:13,textAlign:"center",background:"#235837",borderRadius:12,color:"white",fontWeight:600}}>Abrir WhatsApp Business</a></>}
+      <p role="status" style={{margin:"10px 0",fontSize:13}}>{status || (draft.phone ? "Si no se abre, copia el mensaje y abre Business manualmente." : "Si el navegador bloquea el portapapeles, mantén pulsado el texto para copiarlo.")}</p>
       <div style={{display:"flex",justifyContent:"space-between",gap:8}}>
         <button type="button" onClick={copyMessage} style={{background:"#e5efe2",color:"#235837",borderRadius:10,padding:12}}>Copiar mensaje</button>
         <button type="button" onClick={close} style={{padding:12}}>Cerrar</button>
@@ -253,6 +253,12 @@ export default function MobileOffice({
   userName: string;
   signOut: string;
 }) {
+  const [notice,setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 3200);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const [businessDraft,setBusinessDraft] = useState<BusinessReminder | null>(null);
   const [data, setData] = useState<Record<string, Row[]>>({}),
     [view, setView] = useState<View>("home"),
@@ -470,12 +476,12 @@ export default function MobileOffice({
   }
   const reminderClients = new Map(clients.map(client => [String(client.id), client] as const));
   function paymentReminder(invoice: Row, detail = false) {
-    if (!isInvoicePending(invoice) || !invoice.client_id) return null;
+    if (!isInvoicePending(invoice)) return null;
     const client = reminderClients.get(String(invoice.client_id));
     const phone = reminderPhone(client?.phone);
     const balance = saleAmount(invoice, "balance");
-    if (!phone || !Number.isFinite(balance) || balance <= 0) return null;
-    const name = String(client?.first_name || "").trim().split(/\s+/)[0];
+    if (!Number.isFinite(balance) || balance <= 0) return null;
+    const name = String(client?.first_name || invoice.client_name || "").trim().split(/\s+/)[0];
     const number = String(invoice.number || "").trim();
     const message = [
       name ? `¡Hola, ${name}! 😊` : "¡Hola! 😊",
@@ -484,9 +490,18 @@ export default function MobileOffice({
     ].join("\n\n");
     return (
       <button type="button" className="payment-reminder"
-        aria-label={`Recordar pago por WhatsApp, factura ${number}`}
-        onClick={event => {
+        aria-label={`${phone ? "Recordar pago por WhatsApp" : "Copiar recordatorio de pago"}, factura ${number}`}
+        onClick={async event => {
           event.stopPropagation();
+          if (!phone) {
+            try {
+              await navigator.clipboard.writeText(message);
+              setNotice("Recordatorio copiado. Pégalo en el chat del cliente en WhatsApp.");
+            } catch {
+              setBusinessDraft({phone:"",message,sellerPhone:""});
+            }
+            return;
+          }
           if (/Android/i.test(navigator.userAgent)) {
             const seller = invoice.seller_id ? team.find(member => String(member.id) === String(invoice.seller_id)) : undefined;
             setBusinessDraft({phone,message,sellerPhone:reminderPhone(seller?.phone)});
@@ -496,8 +511,8 @@ export default function MobileOffice({
             window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
           }
         }}>
-        <MessageCircle size={17} strokeWidth={1.8} aria-hidden="true" />
-        {detail ? "Recordar pago por WhatsApp" : "WhatsApp"}
+        {phone ? <MessageCircle size={17} strokeWidth={1.8} aria-hidden="true" /> : <Copy size={17} aria-hidden="true" />}
+        {!phone ? (detail ? "Copiar recordatorio" : "Copiar") : detail ? "Recordar pago por WhatsApp" : "WhatsApp"}
       </button>
     );
   }
@@ -691,6 +706,7 @@ export default function MobileOffice({
           )}
         </Modal>
       )}
+      {notice && <div role="status" style={{position:"fixed",zIndex:99999,top:"12%",left:"50%",transform:"translateX(-50%)",width:"min(92vw,390px)",padding:"14px 18px",background:"#235837",color:"white",borderRadius:14,fontSize:14,pointerEvents:"none"}}>{notice}</div>}
       {businessDraft && <ReminderDialog draft={businessDraft} close={()=>setBusinessDraft(null)} />}
     </main>
   );
