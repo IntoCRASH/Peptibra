@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- Inventory images are user-managed remote assets. */
 "use client";
+import { House, ShoppingBag, Package, ClipboardList, Wallet, Ellipsis, Users, Award, HandCoins, Boxes, Receipt, Tags, UsersRound, Truck, Gift, History, Settings, Bell, Trash2, CircleCheck, FlaskConical, Search, X, Plus, Minus, ArrowUp, ArrowDown, ChevronRight, GripVertical, BookOpen, Printer } from "lucide-react";
 import Image from "next/image";
 import "./mobile-enhancements.css";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -46,11 +47,44 @@ const isInvoicePending = (invoice: Row) => {
   const status = String(invoice.status || "").trim().toLocaleLowerCase("es");
   return Number(invoice.balance || 0) > 0.005 && !["pagada", "cancelada", "anulada", "eliminada"].includes(status);
 };
-type OfficeIconName = "home" | "cart" | "inventory" | "document" | "cash" | "more" | "clients" | "loyalty" |
-  "payment" | "transfer" | "expense" | "labels" | "team" | "truck" | "gift" | "audit" | "settings" | "bell" | "trash" | "check";
+const officeIcons = {
+  home: House,
+  cart: ShoppingBag,
+  inventory: Package,
+  document: ClipboardList,
+  cash: Wallet,
+  more: Ellipsis,
+  clients: Users,
+  loyalty: Award,
+  payment: HandCoins,
+  transfer: Boxes,
+  expense: Receipt,
+  labels: Tags,
+  team: UsersRound,
+  truck: Truck,
+  gift: Gift,
+  audit: History,
+  settings: Settings,
+  bell: Bell,
+  trash: Trash2,
+  check: CircleCheck,
+  lab: FlaskConical,
+  search: Search,
+  close: X,
+  plus: Plus,
+  minus: Minus,
+  up: ArrowUp,
+  down: ArrowDown,
+  next: ChevronRight,
+  grip: GripVertical,
+  catalog: BookOpen,
+  printer: Printer,
+};
+type OfficeIconName = keyof typeof officeIcons;
 
 function OfficeIcon({ name }: { name: OfficeIconName }) {
-  return <img className="office-icon" src={`/icons/office/${name}.webp`} width={112} height={112} alt="" aria-hidden="true" />;
+  const Icon = officeIcons[name];
+  return <Icon className="office-icon" size={22} strokeWidth={1.75} aria-hidden="true" />;
 }
 const TrashIcon = () => <OfficeIcon name="trash" />;
 const BellIcon = () => <OfficeIcon name="bell" />;
@@ -312,7 +346,7 @@ export default function MobileOffice({
           />
         </div>
         <label className="flow-search">
-          <span>⌕</span>
+          <span><OfficeIcon name="search" /></span>
           <input
             value={search}
             placeholder="Buscar productos…"
@@ -333,7 +367,7 @@ export default function MobileOffice({
       {error && (
         <div className="mobile-error">
           {error}
-          <button onClick={() => setError("")}>×</button>
+          <button onClick={() => setError("")} aria-label="Cerrar aviso"><OfficeIcon name="close" /></button>
         </div>
       )}
       <section className="mobile-content">
@@ -518,7 +552,7 @@ export default function MobileOffice({
           {isSeller && <small>MI ESPACIO</small>}
           <h1>Hola, {userName.trim().split(/\s+/)[0]}</h1>
           <p>{new Date(today + "T12:00:00").toLocaleDateString("es-DO", { weekday:"long", day:"numeric", month:"long" })}</p>
-          <button type="button" onClick={() => { setSelected(null); setModal("Nueva factura"); }}>＋ Nueva factura</button>
+          <button type="button" onClick={() => { setSelected(null); setModal("Nueva factura"); }}><OfficeIcon name="plus" /> Nueva factura</button>
         </div>
         <div className={`flow-actions ${!isAdmin ? "seller" : ""}`}>
           {isAdmin ? (
@@ -620,7 +654,7 @@ export default function MobileOffice({
                 <b>{pendingInvoices.length} factura(s) por cobrar</b>
                 <small>
                   {salesMoney(allPending)} pendiente
-                  {overdueInvoices.length > 0 ? ` · 🔔 ${overdueInvoices.length} con más de 15 días` : ""}
+                  {overdueInvoices.length > 0 ? ` · ${overdueInvoices.length} con más de 15 días` : ""}
                 </small>
               </span>
               <em>Cobrar</em>
@@ -636,7 +670,7 @@ export default function MobileOffice({
           )}
           {lowStock ? (
               <button onClick={() => setView("inventory")}>
-                <i className="office-icon-frame"><OfficeIcon name="inventory" /></i>
+                <i className="office-icon-frame"><OfficeIcon name="transfer" /></i>
                 <span>
                   <b>{lowStock} producto(s) necesitan atención</b>
                   <small>Inventario en cero o negativo</small>
@@ -664,7 +698,7 @@ export default function MobileOffice({
               }}
             >
               <div>
-                <b>{String(i.client_name)} {isInvoiceOverdue(i) && <span className="overdue-bell" title="Factura pendiente con más de 15 días" aria-label="Factura vencida">🔔</span>}</b>
+                <b>{String(i.client_name)} {isInvoiceOverdue(i) && <span className="overdue-bell" title="Factura pendiente con más de 15 días" aria-label="Factura vencida"><OfficeIcon name="bell" /></span>}</b>
                 <span>{String(i.number)}</span>
               </div>
               <div className="right">
@@ -746,7 +780,7 @@ export default function MobileOffice({
             >
               <label className="delivery-select" onClick={event=>event.stopPropagation()}><input type="checkbox" aria-label={`Seleccionar factura ${String(i.number)}`} checked={selectedDeliveryInvoices.includes(Number(i.id))} onChange={()=>toggleInvoice(Number(i.id))}/></label>
               <div>
-                <b>{String(i.number)} {isInvoiceOverdue(i) && <span className="overdue-bell" title="Factura pendiente con más de 15 días" aria-label="Factura vencida">🔔</span>}</b>
+                <b>{String(i.number)} {isInvoiceOverdue(i) && <span className="overdue-bell" title="Factura pendiente con más de 15 días" aria-label="Factura vencida"><OfficeIcon name="bell" /></span>}</b>
                 <span>
                   {String(i.client_name)} · {String(i.seller_name)}
                 </span>
@@ -789,12 +823,12 @@ export default function MobileOffice({
         </div>
         {isAdmin && (
           <div className="inventory-admin-actions">
-            <button className="print-module" onClick={() => setModal("Catálogo público")}>◉ Catálogo público</button>
-            <button className="print-module" onClick={() => window.location.assign("/ptbr-mobile/price-list")}>Lista de precios · Imprimir / PDF</button>
+            <button className="print-module" onClick={() => setModal("Catálogo público")}><OfficeIcon name="catalog" /> Catálogo público</button>
+            <button className="print-module" onClick={() => window.location.assign("/ptbr-mobile/price-list")}><OfficeIcon name="printer" /> Lista de precios · Imprimir / PDF</button>
           </div>
         )}
         <label className="mobile-search">
-          ⌕
+          <OfficeIcon name="search" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -847,8 +881,8 @@ export default function MobileOffice({
                   />
                   <span>unidades</span>
                   <div className="inventory-stepper">
-                    <button type="button" aria-label={`Restar una unidad a ${String(p.name)}`} onMouseDown={(event) => event.preventDefault()} onClick={() => queueInventoryChange(p, -1)}>−</button>
-                    <button type="button" aria-label={`Sumar una unidad a ${String(p.name)}`} onMouseDown={(event) => event.preventDefault()} onClick={() => queueInventoryChange(p, 1)}>+</button>
+                    <button type="button" aria-label={`Restar una unidad a ${String(p.name)}`} onMouseDown={(event) => event.preventDefault()} onClick={() => queueInventoryChange(p, -1)}><OfficeIcon name="minus" /></button>
+                    <button type="button" aria-label={`Sumar una unidad a ${String(p.name)}`} onMouseDown={(event) => event.preventDefault()} onClick={() => queueInventoryChange(p, 1)}><OfficeIcon name="plus" /></button>
                   </div>
                   {isAdmin && (
                     <>
@@ -1005,15 +1039,15 @@ export default function MobileOffice({
           onDrop={(event) => { event.preventDefault(); move(event.dataTransfer.getData("text/plain") || draggingName, name); setDraggingName(""); }}
           onDragEnd={() => setDraggingName("")}
         >
-          <i className="catalog-drag-handle" aria-hidden="true">⠿</i>
+          <i className="catalog-drag-handle" aria-hidden="true"><OfficeIcon name="grip" /></i>
           <label>
             <input type="checkbox" checked={checked} onChange={() => toggle(name)}/>
             <span><b>{name}</b><small>{presentations.join(" · ") || "Sin presentación"}</small></span>
           </label>
           <em>{checked ? "Visible" : "Oculto"}</em>
           <span className="catalog-order-buttons">
-            <button type="button" disabled={index === 0} onClick={() => nudge(name, -1)} aria-label={`Subir ${name}`}>↑</button>
-            <button type="button" disabled={index === orderedNames.length - 1} onClick={() => nudge(name, 1)} aria-label={`Bajar ${name}`}>↓</button>
+            <button type="button" disabled={index === 0} onClick={() => nudge(name, -1)} aria-label={`Subir ${name}`}><OfficeIcon name="up" /></button>
+            <button type="button" disabled={index === orderedNames.length - 1} onClick={() => nudge(name, 1)} aria-label={`Bajar ${name}`}><OfficeIcon name="down" /></button>
           </span>
         </div>;
       })}</div>
@@ -1295,7 +1329,7 @@ export default function MobileOffice({
             <article key={String(m.id)}>
               {canDeleteCash(m) && <label className="cash-row-check" title="Seleccionar para eliminar"><input type="checkbox" checked={selectedCashIds.includes(Number(m.id))} onChange={() => toggleCash(Number(m.id))} /><span className="sr-only">Seleccionar movimiento</span></label>}
               <i className={m.type === "Ingreso" ? "cash-in" : "cash-out"}>
-                {m.type === "Ingreso" ? "↓" : "↑"}
+                <OfficeIcon name={m.type === "Ingreso" ? "down" : "up"} />
               </i>
               <div>
                 <b>{String(m.category)}</b>
@@ -1403,7 +1437,7 @@ export default function MobileOffice({
             action={() => setModal("Nuevo retiro")}
           />
           <Module
-            icon="inventory"
+            icon="lab"
             title="BAC Lab"
             count={0}
             action={() => setModal("BAC Lab")}
@@ -2032,7 +2066,7 @@ export default function MobileOffice({
             className="new-client-inline"
             onClick={() => setQuickOpen((open) => !open)}
           >
-            {quickOpen ? "Cancelar" : "＋ Nuevo cliente"}
+            {quickOpen ? "Cancelar" : "Nuevo cliente"}
           </button>
         </div>
         {quickOpen && (
@@ -2128,9 +2162,10 @@ export default function MobileOffice({
             <b>{money(Number(x.quantity) * Number(x.unitPrice))}</b>
             <button
               type="button"
+              aria-label="Quitar producto de la factura"
               onClick={() => setCart(cart.filter((_, k) => k !== n))}
             >
-              ×
+              <OfficeIcon name="close" />
             </button>
           </div>
         ))}
@@ -2218,7 +2253,7 @@ export default function MobileOffice({
     return (
       <div className="invoice-mobile-detail">
         {isInvoiceOverdue(invoice) && (
-          <div className="invoice-overdue-notice" role="status">🔔 Esta factura lleva más de 15 días pendiente de pago.</div>
+          <div className="invoice-overdue-notice" role="status"><OfficeIcon name="bell" /> Esta factura lleva más de 15 días pendiente de pago.</div>
         )}
         <b className="invoice-total">{money(invoice.total)}</b>
         {Number(invoice.total_dop) > 0 && <div className="invoice-dop-total">RD${Number(invoice.total_dop).toLocaleString("en-US", { maximumFractionDigits: 0 })}<small>Tasa archivada: RD${Number(invoice.invoice_exchange_rate).toFixed(2)} por USD · {String(invoice.exchange_rate_date || "")}</small></div>}
@@ -2928,7 +2963,7 @@ function Modal({
             <span>{title === "BAC Lab" ? "HERRAMIENTA INTERNA" : "NUEVO REGISTRO"}</span>
             <h2>{title}</h2>
           </div>
-          <button onClick={close}>×</button>
+          <button onClick={close} aria-label="Cerrar"><OfficeIcon name="close" /></button>
         </header>
         {children}
       </section>
@@ -3039,7 +3074,7 @@ function FlowAction({
       <i className="office-icon-frame"><OfficeIcon name={icon} /></i>
       <b>{title}</b>
       <span>{hint}</span>
-      <em>›</em>
+      <em><OfficeIcon name="next" /></em>
     </button>
   );
 }

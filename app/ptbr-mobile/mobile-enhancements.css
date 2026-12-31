@@ -564,3 +564,30 @@
 .office-paper .top-products-panel>header>span {font-size:12px}
 .office-paper .sales-paper .sales-split>div {min-width:0}
 .office-paper .sales-paper header span {flex-shrink:0}
+
+/* Lucide: consistent strokes without changing the button hit areas. */
+.office-paper svg.office-icon {
+  display:inline-block; vertical-align:middle; flex:none;
+  width:20px; height:20px; color:inherit; pointer-events:none;
+}
+.office-paper i.office-icon-frame {
+  display:inline-grid; place-items:center;
+  background:transparent; border:0; box-shadow:none; color:inherit;
+}
+.office-paper .office-icon-frame svg.office-icon {width:24px;height:24px}
+.office-paper .flow-actions .office-icon-frame svg.office-icon {width:20px;height:20px}
+.office-paper .mobile-nav button:not(.active) {color:#66665d}
+.office-paper .mobile-nav button.active svg.office-icon {stroke-width:2}
+.office-paper .mobile-nav button i.office-icon-frame {width:28px;height:28px;background:none}
+.office-paper .mobile-nav button span {color:inherit}
+.office-paper .more-grid i.office-icon-frame,
+.office-paper .resolve-list i.office-icon-frame {color:var(--r)}
+.office-paper .notification-button svg.office-icon {width:23px;height:23px}
+.office-paper .trash-button svg.office-icon {width:18px;height:18px}
+.office-paper .overdue-bell svg.office-icon {width:16px;height:16px;color:#a94220}
+.office-paper .inventory-stepper svg.office-icon {width:17px;height:17px}
+.office-paper .flow-search span,.office-paper .mobile-search svg.office-icon {color:#69675e}
+@media (min-width:1100px) {
+  .office-paper .mobile-nav button:not(.active) {color:#e2e4da}
+  .office-paper .mobile-nav button:not(.active):hover {color:white}
+}
