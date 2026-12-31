@@ -150,6 +150,16 @@ const isInvoiceOverdue = (invoice: Row) => {
   const issued = new Date(String(invoice.created_at || ""));
   return Number.isFinite(issued.getTime()) && Date.now() - issued.getTime() > 15 * 24 * 60 * 60 * 1000;
 };
+function cashMethod(value: unknown) {
+  const label = String(value ?? "").trim().replace(/\s+/g, " ");
+  const key = label.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (["deposit", "deposito", "deposito bancario", "bank deposit"].includes(key)) return "Depósito";
+  if (["cash", "efectivo"].includes(key)) return "Efectivo";
+  if (["transfer", "transferencia", "bank transfer", "transferencia bancaria"].includes(key)) return "Transferencia";
+  if (["card", "tarjeta"].includes(key)) return "Tarjeta";
+  return label || "Sin especificar";
+}
+
 const isInvoicePending = (invoice: Row) => {
   const status = String(invoice.status || "").trim().toLocaleLowerCase("es");
   return Number(invoice.balance || 0) > 0.005 && !["pagada", "cancelada", "anulada", "eliminada"].includes(status);
@@ -1324,18 +1334,26 @@ export default function MobileOffice({
     const matchesRange = (row: Row) =>
       cashRange==="all" || rowMonth(row).startsWith(cashRange==="year" ? cashYear : reportMonth);
     const invoiceProducts=new Map<number,Set<number>>();for(const item of invoiceItems){const invoiceId=Number(item.invoice_id),productId=Number(item.product_id),ids=invoiceProducts.get(invoiceId)||new Set<number>();ids.add(productId);invoiceProducts.set(invoiceId,ids)}
-    const rangeInvoices = scopedInvoices.filter(matchesRange).filter(invoice=>cashProductId==="Todos"||invoiceProducts.get(Number(invoice.id))?.has(Number(cashProductId)));
-    const rangeInvoiceIds=new Set(rangeInvoices.map(invoice=>Number(invoice.id)));
-    const rangePayments=payments.filter(payment=>rangeInvoiceIds.has(Number(payment.invoice_id)));
-    const methodInvoiceIds=new Set(rangePayments.filter(payment=>cashPaymentMethod==="Todos"||String(payment.method||"Sin especificar")===cashPaymentMethod).map(payment=>Number(payment.invoice_id)));
-    const periodInvoices = cashPaymentMethod==="Todos"?rangeInvoices:rangeInvoices.filter(invoice=>methodInvoiceIds.has(Number(invoice.id)));
+    // Product and seller follow the invoice. Collections follow the payment date.
+    const eligibleInvoices = scopedInvoices.filter(invoice =>
+      cashProductId === "Todos" || invoiceProducts.get(Number(invoice.id))?.has(Number(cashProductId)));
+    const eligibleIds = new Set(eligibleInvoices.map(invoice => Number(invoice.id)));
+    const periodInvoices = eligibleInvoices.filter(matchesRange);
     const invoicesById = new Map(invoices.map(invoice => [Number(invoice.id), invoice]));
     const periodInvoiceIds = new Set(periodInvoices.map(invoice => Number(invoice.id)));
     const periodCash = scopedCash.filter(matchesRange);
-    const periodPayments = rangePayments;
-    const paymentMethods = [...new Set(payments.map(payment=>String(payment.method||"Sin especificar")).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"));
-    const filteredPayments = cashPaymentMethod==="Todos" ? periodPayments : periodPayments.filter(payment=>String(payment.method||"Sin especificar")===cashPaymentMethod);
-    const paymentMethodTotals = periodPayments.reduce((totals,payment)=>{const method=String(payment.method||"Sin especificar");totals.set(method,(totals.get(method)||0)+Number(payment.applied_usd||0));return totals},new Map<string,number>());
+    const periodPayments = payments.filter(payment =>
+      eligibleIds.has(Number(payment.invoice_id)) && matchesRange(payment));
+    const paymentMethods = [...new Set(payments.map(payment => cashMethod(payment.method)))].sort((a,b)=>a.localeCompare(b,"es"));
+    const byMethod = cashPaymentMethod !== "Todos";
+    const filteredPayments = periodPayments.filter(payment => !byMethod || cashMethod(payment.method) === cashPaymentMethod);
+    const paidByMethod = filteredPayments.reduce((sum,payment)=>sum+Number(payment.applied_usd || 0),0);
+    const paidInvoices = new Set(filteredPayments.map(payment=>Number(payment.invoice_id))).size;
+    const paymentMethodTotals = new Map<string,number>();
+    for (const payment of periodPayments) {
+      const method = cashMethod(payment.method);
+      paymentMethodTotals.set(method,(paymentMethodTotals.get(method)||0)+Number(payment.applied_usd||0));
+    }
     const periodSales = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
     const periodCollected = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.paid || 0), 0);
     const periodPending = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.balance || 0), 0);
@@ -1343,13 +1361,16 @@ export default function MobileOffice({
       .reduce((sum, item) => sum + Number(item.quantity || 0), 0);
     const periodCashNet = periodCash.reduce((sum, movement) =>
       sum + (movement.type === "Ingreso" ? Number(movement.amount || 0) : movement.type === "Egreso" ? -Number(movement.amount || 0) : 0), 0);
-    const availableYears = [...new Set([...invoices, ...cash].map(row => rowMonth(row).slice(0, 4))
+    const availableYears = [...new Set([...invoices, ...cash, ...payments].map(row => rowMonth(row).slice(0, 4))
       .filter(year => /^\d{4}$/.test(year)))].sort((a, b) => b.localeCompare(a));
     const rangeLabel = cashRange==="all" ? "Todo el historial" : cashRange==="year" ? cashYear
       : new Intl.DateTimeFormat("es-DO", { month: "long", year: "numeric" }).format(new Date(`${reportMonth}-01T12:00:00`));
     const enteredCash = periodCash.filter(movement => movement.type === "Ingreso" &&
       movement.category === "Cobro factura");
-    const currentInvoiceReceipts = enteredCash.filter(movement => periodInvoiceIds.has(Number(movement.invoice_id)));
+    const currentInvoiceReceipts = enteredCash.filter(movement => {
+      const invoice = invoicesById.get(Number(movement.invoice_id));
+      return invoice && rowMonth(invoice) && matchesRange(invoice);
+    });
     const otherInvoiceReceipts = enteredCash.filter(movement => {
       const invoice = invoicesById.get(Number(movement.invoice_id));
       return invoice && rowMonth(invoice) && !matchesRange(invoice);
@@ -1364,7 +1385,7 @@ export default function MobileOffice({
       history.push(payment);
       paymentsByInvoice.set(invoiceId, history);
     }
-    const reportDate = (row?: Row) => String(row?.created_at || row?.updated_at || "").slice(0, 10) || "—";
+    const reportDate = (row?: Row) => (row && rowDate(row)) || "—";
     const invoiceDetails = (label: string, value: number, field: "total" | "paid" | "balance") => {
       const rows = periodInvoices.filter(invoice => field === "total" || Number(invoice[field]) > 0);
       return (
@@ -1400,7 +1421,7 @@ export default function MobileOffice({
     const paymentDetails = (label:string, rows:Row[]) => (
       <details className="metric cash-detail" open={cashPaymentMethod!=="Todos"}>
         <summary><span>{label}</span><b>{money(rows.reduce((sum,row)=>sum+Number(row.applied_usd||0),0))}</b></summary>
-        {rows.length?<ul>{rows.map(payment=>{const invoice=invoicesById.get(Number(payment.invoice_id));return <li key={String(payment.id)}><strong>{String(invoice?.number||"Factura")}</strong><span>{String(payment.method||"Sin especificar")} · Cobro {reportDate(payment)}</span><small>{money(payment.applied_usd)}</small></li>})}</ul>:<small>Sin cobros con este método en el período.</small>}
+        {rows.length?<ul>{rows.map(payment=>{const invoice=invoicesById.get(Number(payment.invoice_id));return <li key={String(payment.id)}><strong>{String(invoice?.number||"Factura")}</strong><span>{cashMethod(payment.method)} · Cobro {reportDate(payment)} · Venta {reportDate(invoice)}</span><small>{money(payment.applied_usd)}</small></li>})}</ul>:<small>Sin cobros con este método en el período.</small>}
       </details>
     );
     const canDeleteCash = (movement: Row) => isAdmin && !movement.invoice_id && !movement.withdrawal_id && !movement.purchase_id && !["Pago a Peptibra pendiente", "Pago de vendedor a Peptibra"].includes(String(movement.category));
@@ -1430,25 +1451,26 @@ export default function MobileOffice({
           <strong>{rangeLabel}</strong>
         </section>
         <div className="cash-hero">
-          <span>Ventas totales · {rangeLabel}</span>
-          <b>{money(periodSales)}</b>
-          <small>{periodInvoices.length} factura(s) · Todos los importes están expresados en USD</small>
+          <span>{byMethod ? "Cobros por " + cashPaymentMethod : "Ventas totales"} · {rangeLabel}</span>
+          <b>{money(byMethod ? paidByMethod : periodSales)}</b>
+          <small>{byMethod ? `${filteredPayments.length} cobro(s) en ${paidInvoices} factura(s)` : `${periodInvoices.length} factura(s)`} · Todos los importes están expresados en USD</small>
           {allAccounts && <button onClick={() => window.location.assign("/ptbr-mobile/cash")}>
             Imprimir resumen general / Guardar PDF
           </button>}
         </div>
-        <div className="mobile-metrics cash-period-metrics">
+        {!byMethod && <div className="mobile-metrics cash-period-metrics">
           {invoiceDetails("Detalle de ventas", periodSales, "total")}
           {invoiceDetails("Cobrado de esas ventas", periodCollected, "paid")}
           {invoiceDetails("Pendiente de esas ventas", periodPending, "balance")}
           <Card label="Unidades vendidas" value={String(periodUnits)} tone="blue" />
           <Card label="Flujo neto de movimientos" value={money(periodCashNet)} />
-        </div>
-        <ListTitle title={`Cobros confirmados por método · ${rangeLabel}`} />
+        </div>}
+        <ListTitle title={`Cobros por fecha de pago · ${rangeLabel}`} />
         <div className="mobile-metrics cash-period-metrics payment-method-summary">
           {cashPaymentMethod==="Todos"?[...paymentMethodTotals.entries()].sort((a,b)=>b[1]-a[1]).map(([method,total])=><Card key={method} label={method} value={money(total)} tone="blue"/>):paymentDetails(cashPaymentMethod,filteredPayments)}
         </div>
         {cashPaymentMethod==="Todos"&&paymentDetails("Detalle de todos los métodos",filteredPayments)}
+        {(byMethod || cashProductId !== "Todos") && <p className="cash-explanation">Los movimientos de Caja que siguen incluyen todos los métodos y productos de la cuenta seleccionada.</p>}
         <ListTitle title={`Cobros de facturas ingresados a Caja · ${rangeLabel}`} />
         <div className="mobile-metrics cash-period-metrics">
           {receiptDetails("Total ingresado por cobros", enteredCash)}
