@@ -71,6 +71,7 @@ export default function MobileOffice({
     [search, setSearch] = useState(""),
     [salesFilter, setSalesFilter] = useState<"all" | "pending">("all"),
     [reportMonth, setReportMonth] = useState(currentMonthValue),
+    [salesCurrency, setSalesCurrency] = useState<"USD" | "DOP">("USD"),
     [invoicePeriod, setInvoicePeriod] = useState<InvoicePeriod>("month"),
     [invoiceFrom, setInvoiceFrom] = useState(() => currentMonthValue() + "-01"),
     [invoiceTo, setInvoiceTo] = useState(() => businessDateFormatter.format(new Date())),
@@ -263,13 +264,29 @@ export default function MobileOffice({
     ? new Intl.DateTimeFormat("es-DO", { month: "long", year: "numeric" }).format(new Date(`${reportMonth}-01T12:00:00`))
     : invoicePeriods[invoicePeriod];
   const dateLabel = (date: string) => date.split("-").reverse().join("/");
-  const periodTotal = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
-  const periodPaid = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.paid || 0), 0);
-  const periodPending = periodInvoices.reduce((sum, invoice) => sum + Number(invoice.balance || 0), 0);
+  const salesMoney = (value: number) => (salesCurrency === "DOP" ? "RD" : "US") + money(value);
+  function saleAmount(invoice: Row, field: "total" | "paid" | "balance") {
+    if (salesCurrency === "USD") return Number(invoice[field] || 0);
+    const rate = Number(invoice.invoice_exchange_rate || currentExchangeRate.rate || 60);
+    const pesos = (amount: number) => Math.round(amount * rate / 5) * 5;
+    const total = Number(invoice.total_dop) || pesos(Number(invoice.total || 0));
+    if (field === "total") return total;
+    // Match the payment form's rounding and keep paid + balance equal to the invoice.
+    const balance = Number(invoice.paid || 0) === 0 && Number(invoice.balance) === Number(invoice.total)
+      ? total : pesos(Number(invoice.balance || 0));
+    return field === "balance" ? balance : total - balance;
+  }
+  const periodTotal = periodInvoices.reduce((sum, invoice) => sum + saleAmount(invoice, "total"), 0);
+  const periodPaid = periodInvoices.reduce((sum, invoice) => sum + saleAmount(invoice, "paid"), 0);
+  const periodPending = periodInvoices.reduce((sum, invoice) => sum + saleAmount(invoice, "balance"), 0);
   const periodControls = (
     <div className="invoice-period-controls">
       {accountPicker}
-      <label>Período<select value={invoicePeriod} onChange={event=>setInvoicePeriod(event.target.value as InvoicePeriod)}>
+      <label>Moneda<select value={salesCurrency} onChange={event => setSalesCurrency(event.target.value === "DOP" ? "DOP" : "USD")}>
+          <option value="USD">Dólares (US$)</option>
+          <option value="DOP">Pesos (RD$)</option>
+        </select></label>
+        <label>Período<select value={invoicePeriod} onChange={event=>setInvoicePeriod(event.target.value as InvoicePeriod)}>
         {Object.entries(invoicePeriods).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select></label>
       {invoicePeriod === "month" && <label>Mes y año<input type="month" value={reportMonth} onChange={event=>setReportMonth(event.target.value||today.slice(0, 7))}/></label>}
@@ -459,7 +476,7 @@ export default function MobileOffice({
       lowStock = products.filter((p) => stock(p.id) <= 0).length,
       pendingInvoices = scopedInvoices.filter(isInvoicePending),
       overdueInvoices = pendingInvoices.filter(isInvoiceOverdue),
-      allPending = pendingInvoices.reduce((sum, invoice) => sum + Number(invoice.balance || 0), 0),
+      allPending = pendingInvoices.reduce((sum, invoice) => sum + saleAmount(invoice, "balance"), 0),
       pendingRemittances = scopedCash.filter((m) => String(m.category) === "Pago a Peptibra pendiente"),
       periodProductUnits = periodItems.reduce((totals,item)=>{const productId=Number(item.product_id);totals.set(productId,(totals.get(productId)||0)+Number(item.quantity||0));return totals},new Map<number,number>()),
       soldProducts = [...periodProductUnits.entries()].map(([productId, units]) => {
@@ -536,9 +553,9 @@ export default function MobileOffice({
           {periodControls}
         </section>
         <div className={`flow-strip ${!isAdmin ? "team" : ""}`}>
-          <Card label={isAdmin ? "Ventas del período" : "Mis ventas del período"} value={money(periodTotal)} tone="green" />
-          <Card label="Cobrado de esas facturas" value={money(periodPaid)} tone="blue" />
-          <Card label="Por cobrar del período" value={money(periodPending)} tone="amber" />
+          <Card label={isAdmin ? "Ventas del período" : "Mis ventas del período"} value={salesMoney(periodTotal)} tone="green" />
+          <Card label="Cobrado de esas facturas" value={salesMoney(periodPaid)} tone="blue" />
+          <Card label="Por cobrar del período" value={salesMoney(periodPending)} tone="amber" />
           <Card label={isAdmin ? "Unidades del período" : "Mis unidades del período"} value={String(periodUnits)} tone="rose" />
         </div>
         <div className="dashboard-current-state">
@@ -579,7 +596,7 @@ export default function MobileOffice({
               <span>
                 <b>{pendingInvoices.length} factura(s) por cobrar</b>
                 <small>
-                  {money(allPending)} pendiente
+                  {salesMoney(allPending)} pendiente
                   {overdueInvoices.length > 0 ? ` · 🔔 ${overdueInvoices.length} con más de 15 días` : ""}
                 </small>
               </span>
@@ -628,8 +645,7 @@ export default function MobileOffice({
                 <span>{String(i.number)}</span>
               </div>
               <div className="right">
-                <b>{money(i.total)}</b>
-                {Number(i.total_dop) > 0 && <small>RD${Number(i.total_dop).toLocaleString("en-US", { maximumFractionDigits: 0 })}</small>}
+                <b>{salesMoney(saleAmount(i, "total"))}</b>
                 <em className={String(i.status).toLowerCase()}>
                   {String(i.status)}
                 </em>
@@ -666,9 +682,9 @@ export default function MobileOffice({
           {periodControls}
         </section>
         <div className="sales-period-totals">
-          <span><small>Total facturado</small><b>{money(periodTotal)}</b></span>
-          <span><small>Total cobrado</small><b>{money(periodPaid)}</b></span>
-          <span><small>Pendiente</small><b>{money(periodPending)}</b></span>
+          <span><small>Total facturado</small><b>{salesMoney(periodTotal)}</b></span>
+          <span><small>Total cobrado</small><b>{salesMoney(periodPaid)}</b></span>
+          <span><small>Pendiente</small><b>{salesMoney(periodPending)}</b></span>
         </div>
         <div className="sales-filter" role="group" aria-label="Filtrar facturas">
           <button type="button" className={salesFilter === "pending" ? "active" : ""} onClick={() => setSalesFilter("pending")}>Pendientes ({periodInvoices.filter(isInvoicePending).length})</button>
@@ -715,8 +731,7 @@ export default function MobileOffice({
                 <small className={`delivery-badge ${String(i.delivery_status)==="Entregada"?"delivered":"pending"}`}>{String(i.delivery_status||"Pendiente de entrega")}</small>
               </div>
               <div className="right">
-                <b>{money(i.total)}</b>
-                {Number(i.total_dop) > 0 && <small>RD${Number(i.total_dop).toLocaleString("en-US", { maximumFractionDigits: 0 })}</small>}
+                <b>{salesMoney(saleAmount(i, "total"))}</b>
                 <em className={String(i.status).toLowerCase()}>
                   {String(i.status)}
                 </em>
