@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- Inventory images are user-managed remote assets. */
 "use client";
-import { House, ShoppingBag, Package, ClipboardList, Wallet, Ellipsis, Users, Award, HandCoins, Boxes, Receipt, Tags, UsersRound, Truck, Gift, History, Settings, Bell, Trash2, CircleCheck, FlaskConical, Search, X, Plus, Minus, ArrowUp, ArrowDown, ChevronRight, GripVertical, BookOpen, Printer, MessageCircle, Copy } from "lucide-react";
+import { House, ShoppingBag, Package, ClipboardList, Wallet, Ellipsis, Users, Award, HandCoins, Boxes, Receipt, Tags, UsersRound, Truck, Gift, History, Settings, Bell, Trash2, CircleCheck, FlaskConical, Search, X, Plus, Minus, ArrowUp, ArrowDown, ChevronRight, GripVertical, BookOpen, Printer, MessageCircle, Copy, Layers, Pencil } from "lucide-react";
 import Image from "next/image";
 import "./mobile-enhancements.css";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -695,6 +695,8 @@ export default function MobileOffice({
             <WithdrawalForm />
           ) : modal === "Catálogo público" ? (
             <CatalogVisibilityForm />
+          ) : modal === "Duplicar producto" && selected ? (
+            <DuplicateProduct product={selected} />
           ) : modal.toLowerCase().includes("producto") ? (
             <ProductForm initial={selected} />
           ) : modal.toLowerCase().includes("cliente") ? (
@@ -1010,7 +1012,7 @@ export default function MobileOffice({
           eyebrow="PRODUCTOS"
           title={isAdmin ? "Inventario" : "Inventario disponible"}
           action={isAdmin ? "+ Producto" : undefined}
-          onAction={() => setModal("Nuevo producto")}
+          onAction={() => {setSelected(null);setModal("Nuevo producto");}}
         />
         <div className="inventory-total-card">
           <span><small>Total disponible</small><b>{inventoryUnits} unidades</b></span>
@@ -1080,29 +1082,13 @@ export default function MobileOffice({
                     <button type="button" aria-label={`Restar una unidad a ${String(p.name)}`} onMouseDown={(event) => event.preventDefault()} onClick={() => queueInventoryChange(p, -1)}><OfficeIcon name="minus" /></button>
                     <button type="button" aria-label={`Sumar una unidad a ${String(p.name)}`} onMouseDown={(event) => event.preventDefault()} onClick={() => queueInventoryChange(p, 1)}><OfficeIcon name="plus" /></button>
                   </div>
-                  {isAdmin && (
-                    <>
-                      <button
-                        className="edit-link"
-                        onClick={() => {
-                          setSelected(p);
-                          setModal("Lotes y trazabilidad");
-                        }}
-                      >
-                        Lotes
-                      </button>
-                      <button
-                        className="edit-link"
-                        onClick={() => {
-                          setSelected(p);
-                          setModal("Editar producto");
-                        }}
-                      >
-                        Editar
-                      </button>
-                    </>
-                  )}
                 </aside>
+                {isAdmin && <nav className="presentation-actions" aria-label={`Acciones de ${p.name} ${p.concentration}`}>
+                  <button type="button" title="Lotes" aria-label="Lotes" onClick={()=>{setSelected(p);setModal("Lotes y trazabilidad");}}><Layers size={19}/></button>
+                  <button type="button" title="Editar" aria-label="Editar" onClick={()=>{setSelected(p);setModal("Editar producto");}}><Pencil size={18}/></button>
+                  <button type="button" title="Duplicar" aria-label="Duplicar" onClick={()=>{setSelected(p);setModal("Duplicar producto");}}><Copy size={18}/></button>
+                  <button type="button" className="remove-presentation" disabled={Boolean(p.has_invoices)} title={p.has_invoices?"Tiene facturas vinculadas":"Eliminar"} aria-label={p.has_invoices?"Eliminar no disponible por facturas vinculadas":"Eliminar"} onClick={()=>removePresentation(p)}><Trash2 size={18}/></button>
+                </nav>}
               </article>
             );
           })}
@@ -1801,6 +1787,41 @@ export default function MobileOffice({
       post(action, val(e.currentTarget));
     };
   }
+  function DuplicateProduct({product}:{product:Row}) {
+    const [saving,setSaving]=useState(false);
+    const [problem,setProblem]=useState("");
+    const ml=/ml$/i.test(String(product.concentration).trim());
+    return <form className="mobile-form" onSubmit={async event=>{
+      event.preventDefault();
+      if(saving)return;
+      const values=val(event.currentTarget);
+      setSaving(true);
+      try {
+        const result=await post("duplicateProduct",{...values,id:product.id});
+        if(result?.error)setProblem(result.error);
+      } catch {setProblem("No se pudo confirmar el guardado. Revisa el inventario antes de reintentar.");}
+      finally {setSaving(false);}
+    }}>
+      <small>Original · {String(product.name)} {String(product.concentration)}. La copia comienza con 0 unidades, sin lotes ni facturas.</small>
+      <Field name="name" label="Nombre" required value={product.name}/>
+      <label>{ml?"Nuevo volumen (ml)":"Nueva presentación"}
+        <input name="presentation" required placeholder={ml?"Ej. 2 ml":"Ej. 10 mg"} defaultValue={String(product.concentration||"")}/>
+      </label>
+      <div className="form-pair">
+        <Field name="price" label="Precio (US$)" type="number" required value={product.normal_price||product.price}/>
+        <Field name="cost" label="Costo (US$)" type="number" required value={product.unit_cost||0}/>
+      </div>
+      <Field name="description" label="Descripción" value={product.description}/>
+      {Boolean(product.photo_key)&&<label className="check-row"><input type="checkbox" name="photo" defaultChecked/>Conservar la foto original</label>}
+      {problem&&<div role="alert" className="product-form-error">{problem}</div>}
+      <button type="submit" disabled={saving}>{saving?"Guardando…":"Crear presentación"}</button>
+    </form>;
+  }
+  function removePresentation(product:Row) {
+    if(product.has_invoices)return;
+    if(confirm(`¿Eliminar ${product.name} · ${product.concentration} del inventario activo? Se archivará solo esta presentación y se conservará el historial.`))
+      void post("archive",{entity:"product",id:product.id});
+  }
   function ProductForm({ initial }: { initial: Row | null }) {
     const [photoFile, setPhotoFile] = useState<File | null>(null);
     const [savingProduct, setSavingProduct] = useState(false);
@@ -2007,12 +2028,10 @@ export default function MobileOffice({
               <button
                 type="button"
                 className="danger"
-                onClick={() =>
-                  confirm("¿Archivar solo esta presentación?") &&
-                  post("archive", { entity: "product", id: initial.id })
-                }
+                disabled={Boolean(initial.has_invoices)}
+                onClick={()=>removePresentation(initial)}
               >
-                Archivar esta presentación
+                {initial.has_invoices ? "Protegida por facturas vinculadas" : "Eliminar esta presentación"}
               </button>
             </>
           )}

@@ -662,3 +662,16 @@ body:has(.office-paper,.settings-mobile-page) {background:#f7f6f2}
 .office-paper .mobile-modal button.payment-reminder {width:100%;margin:12px 0}
 .office-paper button.payment-reminder:hover {background:#daedd8}
 .office-paper button.payment-reminder svg {flex:none}
+
+.office-paper .product-mobile-grid .presentation-actions {
+  grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px;padding-top:10px;border-top:1px solid var(--line)
+}
+.office-paper .presentation-actions button {
+  display:grid;place-items:center;min-height:44px;border:0;border-radius:11px;
+  background:#edf3ea;color:#235837;cursor:pointer
+}
+.office-paper .presentation-actions button:hover {background:#dcead8}
+.office-paper .presentation-actions .remove-presentation {background:#fcf0e5;color:#89411d}
+.office-paper .presentation-actions button:disabled {background:#f3f2ef;color:#99988f;cursor:not-allowed}
+.office-paper .product-mobile-grid .inventory-stepper button:last-child {background:#235837;color:white;border-color:#235837}

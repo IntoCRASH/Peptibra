@@ -65,7 +65,8 @@ export async function GET() {
   const configuredAdminInventoryTeamId=num(settings.find(x=>x.key==="admin_inventory_team_id")?.value),pedroTeamId=num(teamRows.find(x=>Number(x.active)===1&&str(x.name).toLocaleLowerCase("es").includes("pedro cruz"))?.id),inventoryTeamId=user.role==="admin"?(configuredAdminInventoryTeamId||pedroTeamId):num(user.teamId);
   let publicNames:Record<string,string>={};try{const parsed=JSON.parse(String(settings.find(x=>x.key==="product_public_names")?.value||"{}"));if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed))publicNames=Object.fromEntries(Object.entries(parsed).map(([key,value])=>[key,str(value)]))}catch{}
   const defaultBac=productRows.find(x=>x.status==="active"&&/bac water|bacteriost/i.test(str(x.name))&&/3\s*ml/i.test(str(x.concentration)))||productRows.find(x=>x.status==="active"&&/bac water|bacteriost/i.test(str(x.name))),complementSettings=new Map<number,{enabled:boolean;productId:number;quantity:number}>();for(const setting of settings){const match=str(setting.key).match(/^product_complement:(\d+)$/);if(!match)continue;try{const parsed=JSON.parse(str(setting.value));complementSettings.set(num(match[1]),{enabled:Boolean(parsed?.enabled),productId:num(parsed?.productId),quantity:Math.max(1,Math.trunc(num(parsed?.quantity,1)))})}catch{}}
-  let products=productRows.filter(x=>x.status==="active").map(x=>{const explicit=complementSettings.get(num(x.id)),defaultEnabled=Boolean(defaultBac&&!/bac water|bacteriost|\bpen\b|pluma|prellenad|pre-filled/i.test(`${str(x.name)} ${str(x.category)} ${str(x.concentration)}`)),complement=explicit||{enabled:defaultEnabled,productId:defaultEnabled?num(defaultBac?.id):0,quantity:1};return{...x,...profileMap.get(Number(x.id)),public_name:publicNames[str(x.name)]||str(x.name),complement_enabled:complement.enabled,complement_product_id:complement.productId,complement_quantity:complement.quantity}});
+  const billedProducts=new Set(invoiceItems.map(item=>num(item.product_id)));
+  let products=productRows.filter(x=>x.status==="active").map(x=>{const explicit=complementSettings.get(num(x.id)),defaultEnabled=Boolean(defaultBac&&!/bac water|bacteriost|\bpen\b|pluma|prellenad|pre-filled/i.test(`${str(x.name)} ${str(x.category)} ${str(x.concentration)}`)),complement=explicit||{enabled:defaultEnabled,productId:defaultEnabled?num(defaultBac?.id):0,quantity:1};return{...x,...profileMap.get(Number(x.id)),id:x.id,has_invoices:billedProducts.has(num(x.id)),public_name:publicNames[str(x.name)]||str(x.name),complement_enabled:complement.enabled,complement_product_id:complement.productId,complement_quantity:complement.quantity}});
   const commissionSummaryFor=(member:Data)=>{const rate=Math.max(0,Math.min(100,num(member.commission))),sales=invoiceRows.filter(invoice=>num(invoice.seller_id)===num(member.id)),invoiced=sales.reduce((sum,invoice)=>sum+num(invoice.total),0),collected=sales.reduce((sum,invoice)=>sum+num(invoice.paid),0),pendingCollection=sales.reduce((sum,invoice)=>sum+num(invoice.balance),0),commissionTotal=invoiced*rate/100,commissionEarned=collected*rate/100,commissionPendingCollection=pendingCollection*rate/100,commissionPaid=cashRows.filter(row=>str(row.category)==="Pago comisión"&&num(row.partner_id)===num(member.id)).reduce((sum,row)=>sum+num(row.amount),0);return{sales_count:sales.length,sales_total:invoiced,sales_collected:collected,sales_pending:pendingCollection,commission_total:commissionTotal,commission_earned:commissionEarned,commission_pending_collection:commissionPendingCollection,commission_paid:commissionPaid,commission_due:Math.max(0,commissionEarned-commissionPaid)}};
   const team=teamRows.filter(x=>Number(x.active)===1).map(x=>({...x,partner_name:teamMap.get(Number(x.partner_id))?.name??null,...(str(x.role)==="Vendedor"?commissionSummaryFor(x):{})}));
   const loyaltySetting=(key:string,fallback:string)=>String(settings.find(x=>x.key===key)?.value??fallback),loyaltyEnabled=loyaltySetting("lealtad_activa","1")==="1",loyaltyPct=5;let events=parseLoyaltyEvents(loyaltySetting("lealtad_movimientos_json","[]"));
@@ -156,7 +157,7 @@ export async function POST(request: Request) {
   const body=await request.json() as {action?:string;data?:Data},action=str(body.action),d=body.data??{},now=new Date().toISOString(),db=pgDb;
   const cloud=cloudDb;
   const one=async(table:string,id:number)=>{const {data,error}=await cloud.from(table).select("*").eq("id",id).maybeSingle();if(error)throw error;return data as Data|null};
-  const adminOnly=new Set(["createProduct","updateProduct","saveProductFamily","transferInventory","archive","cashMovement","payInvoiceCommission","deleteCashMovement","deleteCashMovements","saveSupplier","savePurchase","deletePurchase","saveCalculation","saveSetting","saveLoyaltySettings","saveWithdrawal","payWithdrawal","deleteWithdrawal","reversePayments","reversePayment","deleteInvoice","confirmPeptibraPayment","saveInventoryLot","redeemReferralReward","restoreReferralReward"]);
+  const adminOnly=new Set(["duplicateProduct","createProduct","updateProduct","saveProductFamily","transferInventory","archive","cashMovement","payInvoiceCommission","deleteCashMovement","deleteCashMovements","saveSupplier","savePurchase","deletePurchase","saveCalculation","saveSetting","saveLoyaltySettings","saveWithdrawal","payWithdrawal","deleteWithdrawal","reversePayments","reversePayment","deleteInvoice","confirmPeptibraPayment","saveInventoryLot","redeemReferralReward","restoreReferralReward"]);
   if(user.role!=="admin"&&adminOnly.has(action))return json({error:"Esta operación está reservada para administración."},403);
   const canUseSeller=async(sellerId:number)=>user.role==="admin"||Boolean(user.teamId&&sellerId===user.teamId);
   const canUseInvoice=async(invoiceId:number)=>{if(user.role==="admin")return true;const invoice=await one("invoices",invoiceId);return Boolean(invoice&&canViewInvoice(user,invoice.seller_id))};
@@ -167,6 +168,48 @@ export async function POST(request: Request) {
 	  const saveLoyaltyEvents=async(events:LoyaltyEvent[])=>{const {error}=await cloud.from("app_settings").upsert({key:"lealtad_movimientos_json",value:JSON.stringify(events),updated_at:now},{onConflict:"key"});if(error)throw error};
   const audit=async(actionName:string,entityType:string,entityId:unknown,before:unknown=null,after:unknown=null,metadata:unknown=null)=>{const {error}=await cloud.from("audit_log").insert({actor_id:user.userId,actor_email:user.email,action:actionName,entity_type:entityType,entity_id:entityId==null?null:str(entityId),before_json:before==null?null:JSON.stringify(before),after_json:after==null?null:JSON.stringify(after),metadata_json:metadata==null?null:JSON.stringify(metadata),created_at:now});if(error)throw error};
   try {
+    if(action==="archive" && str(d.entity)==="product"){
+      const id=num(d.id);
+      if(!Number.isSafeInteger(id)||id<=0)return json({error:"Presentación inválida."},400);
+      const result=await db.prepare("UPDATE products SET status='archived',updated_at=? WHERE id=? AND status='active' AND NOT EXISTS (SELECT 1 FROM invoice_items WHERE product_id=products.id)").bind(now,id).run();
+      if(!result.meta.changes)return json({error:"No se puede eliminar una presentación facturada o inactiva."},409);
+      return json({ok:true,archived:true});
+    }
+    if(action==="duplicateProduct"){
+      const source=await one("products",num(d.id));
+      if(!source || source.status!=="active")return json({error:"La presentación original ya no está activa."},409);
+      const name=str(d.name),price=Number(d.price),cost=Number(d.cost);
+      let presentation=str(d.presentation).trim();
+      if(/ml$/i.test(str(source.concentration)) && /^\d+(?:[.,]\d+)?$/.test(presentation))presentation+="ml";
+      const measure=presentation.match(/^(\d+(?:[.,]\d+)?)\s*(ml|mg)$/i);
+      if(measure) presentation=String(Number(measure[1].replace(",",".")))+measure[2].toLowerCase();
+      if(!name||!presentation||!Number.isFinite(price)||price<=0||!Number.isFinite(cost)||cost<0||
+         (measure && !(parseFloat(presentation)>0)) ||
+         (/^\d+(?:[.,]\d+)?\s*ml$/i.test(str(source.concentration)) && measure?.[2].toLowerCase()!=="ml"))
+        return json({error:"Revisa el nombre, el volumen (por ejemplo, 2 ml), el precio y el costo."},400);
+      const norm=(v:unknown)=>str(v).replace(/\s+/g,"").replace(",",".").toLowerCase();
+      const {data:variants,error}=await cloud.from("products").select("name,concentration,status");
+      if(error)throw error;
+      if((variants||[]).some(x=>x.status==="active"&&norm(x.name)===norm(name)&&norm(x.concentration).replace(/^(\d+(?:\.\d+)?)(ml|mg)$/,(_,n,u)=>String(Number(n))+u)===norm(presentation)))
+        return json({error:"Ya existe esa presentación. Cambia el volumen o el nombre."},409);
+      const sku="PTBR-"+[name,presentation].join("-").toUpperCase().replace(/[^A-Z0-9]+/g,"-")+"-"+crypto.randomUUID().slice(0,8);
+      const key="product_complement:";
+      await db.batch([
+        db.prepare(`INSERT INTO products(name,sku,category,concentration,reorder_point,price,status,stock,created_at,updated_at)
+          SELECT ?,?,category,?,reorder_point,?,'active',0,?,? FROM products WHERE id=? AND status='active'
+          AND NOT EXISTS (SELECT 1 FROM products WHERE status='active' AND lower(trim(name))=lower(trim(?)) AND lower(replace(replace(concentration,' ',''),',','.'))=?)`)
+          .bind(name,sku,presentation,price,now,now,source.id,name,norm(presentation)),
+        db.prepare(`INSERT INTO product_profiles(product_id,description,photo_key,calculation_id,unit_cost,normal_price,bac_price,wholesale_mg_price,wholesale_minimum)
+          SELECT p.id,?,CASE WHEN ?=1 THEN coalesce(f.photo_key,'') ELSE '' END,NULL,?,?,0,coalesce(f.wholesale_mg_price,0),coalesce(f.wholesale_minimum,10)
+          FROM products p LEFT JOIN product_profiles f ON f.product_id=? WHERE p.sku=?`)
+          .bind(str(d.description),d.photo?1:0,cost,price,source.id,sku),
+        db.prepare("INSERT INTO inventory_balances(product_id,location,quantity,updated_at) SELECT id,'GENERAL',0,? FROM products WHERE sku=?").bind(now,sku),
+        db.prepare("INSERT INTO app_settings(key,value,updated_at) SELECT ? || p.id,s.value,? FROM products p JOIN app_settings s ON s.key=? WHERE p.sku=?").bind(key,now,key+source.id,sku)
+      ]);
+      const created=await db.prepare("SELECT id FROM products WHERE sku=?").bind(sku).first();
+      if(!created)return json({error:"No se pudo duplicar. Comprueba si la presentación ya existe."},409);
+      return json({ok:true,id:created.id});
+    }
     if(action==="touchRevision"){await touchCloudRevision(now);return json({ok:true});}
     if(action==="saveInventoryLot"){
       const id=num(d.id),productId=num(d.productId),lotNumber=str(d.lotNumber).toUpperCase(),quantity=Math.trunc(num(d.quantity)),unitCost=Math.max(0,num(d.unitCost)),supplierId=num(d.supplierId)||null,expiresAt=str(d.expiresAt)||null,manufacturedAt=str(d.manufacturedAt)||null,coaUrl=str(d.coaUrl)||null,notes=str(d.notes),ownerTeamId=await inventoryOwnerTeamId(),location=`VENDEDOR:${ownerTeamId}`;
@@ -241,7 +284,7 @@ export async function POST(request: Request) {
       if(otherPrice>0&&!otherPresentation)return json({error:"Escribe la otra presentación o volumen"},400);
       if(![...prices.values()].some(price=>price>0)&&!(otherPresentation&&otherPrice>0))return json({error:"Indica al menos un precio por presentación"},400);
       const {data:allProducts,error:productsError}=await cloud.from("products").select("*");if(productsError)throw productsError;
-      const family=(allProducts||[]).filter(x=>str(x.name).toLocaleLowerCase()===oldName.toLocaleLowerCase()),familyIds=family.map(x=>num(x.id));
+      const family=(allProducts||[]).filter(x=>x.status==="active"&&str(x.name).toLocaleLowerCase()===oldName.toLocaleLowerCase()),familyIds=family.map(x=>num(x.id));
       const {data:profiles,error:profilesError}=familyIds.length?await cloud.from("product_profiles").select("*").in("product_id",familyIds):{data:[],error:null};if(profilesError)throw profilesError;
       const profileById=new Map((profiles||[]).map(x=>[num(x.product_id),x])),mgOf=(value:unknown)=>{const match=str(value).match(/(?:^|\D)(5|10|15|20|30|40|50|100)\s*mg\b/i);return match?num(match[1]):0},byMg=new Map(family.map(x=>[mgOf(x.concentration),x]));
       const selectedId=num(d.id),selectedProfile=profileById.get(selectedId),baseSku=`PTBR-${(name.replace(/[^a-z0-9]+/gi,"-").toUpperCase().replace(/-(?:5|10|15|20|30|40|50|100)MG$/i,"").replace(/^-+|-+$/g,"")||`PRODUCTO-${Date.now()}`)}`;
@@ -405,7 +448,7 @@ export async function POST(request: Request) {
       const id=num(d.invoiceId),inv=await one("invoices",id);if(!inv)return json({error:"Factura no encontrada"},404);const location=await invoiceInventoryLocation(id,num(inv.seller_id)),{data:items}=await cloud.from("invoice_items").select("*").eq("invoice_id",id);for(const item of items||[])await changeBalance(Number(item.product_id),location,Number(item.quantity));const loyalty=await loadLoyalty();await saveLoyaltyEvents(loyalty.events.filter(e=>e.key!==`purchase:${id}`&&e.key!==`redeem:${id}`));await cloud.from("cash_movements").delete().eq("invoice_id",id);await cloud.from("payments").delete().eq("invoice_id",id);await cloud.from("invoice_items").delete().eq("invoice_id",id);await cloud.from("app_settings").delete().in("key",[`invoice_fx:${id}`,`invoice_inventory_location:${id}`,`invoice_manual_discount:${id}`,`invoice_delivery:${id}`]);const {error}=await cloud.from("invoices").delete().eq("id",id);if(error)throw error;await audit("delete","invoice",id,{...inv,items},null,{location});return json({ok:true});
     }
     if(action==="archive"){
-      const entity=str(d.entity),id=num(d.id),map:Record<string,[string,string,string|number]>={product:["products","status","archived"],team:["team","active",0],client:["clients","active",0],supplier:["suppliers","active",0]};if(!map[entity])return json({error:"Registro no eliminable"},400);const [table,field,value]=map[entity],{error}=await cloud.from(table).update({[field]:value}).eq("id",id);if(error)throw error;return json({ok:true});
+      const entity=str(d.entity),id=num(d.id),map:Record<string,[string,string,string|number]>={team:["team","active",0],client:["clients","active",0],supplier:["suppliers","active",0]};if(!map[entity])return json({error:"Registro no eliminable"},400);const [table,field,value]=map[entity],{error}=await cloud.from(table).update({[field]:value}).eq("id",id);if(error)throw error;return json({ok:true});
     }
     if(action==="cashMovement"){
       const choice=str(d.movement),amount=num(d.amount),partnerId=num(d.partnerId)||null;
@@ -552,7 +595,7 @@ export async function POST(request: Request) {
     if(action==="saveCalculation"){const r=await db.prepare(`INSERT INTO calculations(name,product_cost,shipping,label_cost,packaging,bac_cost,other_cost,units,sale_price,includes_bac) VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(str(d.name),num(d.productCost),num(d.shipping),num(d.labelCost),num(d.packaging),num(d.bacCost),num(d.otherCost),Math.max(1,num(d.units,1)),num(d.salePrice),d.includesBac?1:0).run();return json({ok:true,id:r.meta.last_row_id},201);}
     if(action==="saveProtocol"){const r=await db.prepare(`INSERT INTO protocols(product_id,name,vial_mg,diluent_ml,dose,unit,every_days,weeks,include_instructions,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(num(d.productId),str(d.name),num(d.vialMg),num(d.diluentMl),num(d.dose),str(d.unit)||"mg",num(d.everyDays,7),num(d.weeks,4),d.includeInstructions?1:0,now).run();return json({ok:true,id:r.meta.last_row_id},201);}
     if(action==="saveSetting"){await db.prepare(`INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`).bind(str(d.key),str(d.value),now).run();return json({ok:true});}
-    if(action==="archive"){const map:Record<string,string>={product:"products",team:"team",client:"clients",supplier:"suppliers"},table=map[str(d.entity)];if(!table)return json({error:"Registro no eliminable"},400);const field=table==="products"?"status":"active";await db.prepare(`UPDATE ${table} SET ${field}=? WHERE id=?`).bind(table==="products"?"archived":0,num(d.id)).run();return json({ok:true});}
+    if(action==="archive"){const map:Record<string,string>={team:"team",client:"clients",supplier:"suppliers"},table=map[str(d.entity)];if(!table)return json({error:"Registro no eliminable"},400);const field=table==="products"?"status":"active";await db.prepare(`UPDATE ${table} SET ${field}=? WHERE id=?`).bind(table==="products"?"archived":0,num(d.id)).run();return json({ok:true});}
     return json({error:"Acción desconocida"},400);
   }catch(error){return json({error:error instanceof Error?error.message:"No se pudo completar la acción"},500);}
 }
