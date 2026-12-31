@@ -1523,12 +1523,12 @@ export default function MobileOffice({
     return (
       <>
         <PageHead eyebrow="HERRAMIENTAS" title="Más módulos" />
-        <div className="phone-module-links" aria-label="Secciones de la oficina">
-          <FlowAction icon="cash" title="Caja" hint="Ingresos y gastos" tone="sage" action={() => setView("cash")} />
-          <FlowAction icon="document" title="Protocolos" hint="Ver documentos" tone="blue" action={() => setView("protocols")} />
-          <FlowAction icon="loyalty" title="Lealtad" hint="Ver recompensas" tone="rose" action={() => setView("loyalty")} />
-        </div>
-        <div className="more-grid">
+        <div className="more-grid" aria-label="Secciones de la oficina">
+          <div className="mobile-module-group">
+            <Module icon="cash" title="Caja" hint="Ingresos y gastos" action={() => setView("cash")} />
+            <Module icon="document" title="Protocolos" hint="Ver documentos" action={() => setView("protocols")} />
+            <Module icon="loyalty" title="Lealtad" hint="Ver recompensas" action={() => setView("loyalty")} />
+          </div>
           <Module
             icon="labels"
             title="Etiquetas de laboratorio"
@@ -3235,18 +3235,20 @@ function Module({
   icon,
   title,
   count,
+  hint,
   action,
 }: {
   icon: OfficeIconName;
   title: string;
-  count: number;
+  count?: number;
+  hint?: string;
   action: () => void;
 }) {
   return (
     <button onClick={action}>
       <i className="office-icon-frame"><OfficeIcon name={icon} /></i>
       <b>{title}</b>
-      <span>{count ? `${count} registros` : "Abrir"}</span>
+      <span>{hint ?? (count ? `${count} registros` : "Abrir")}</span>
     </button>
   );
 }
