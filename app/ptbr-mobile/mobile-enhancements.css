@@ -481,3 +481,86 @@
 .invoice-switch input:checked { background: #187656; }
 .invoice-switch input:checked::before { transform: translateX(20px); }
 .invoice-switch input:focus-visible { outline: 2px solid var(--r); outline-offset: 3px; }
+
+/* Private Office: paper and sage */
+.office-paper.mobile-office {
+  --r:#235837; --wine:#292824; --ink:#292824; --line:#e3e0d7;
+  --serif:"Lora",Georgia,"Times New Roman",serif;
+  --font-sans:Inter,system-ui,sans-serif;
+  background:#f7f6f2; color:var(--ink); font-family:var(--font-sans);
+}
+.office-paper :is(.mobile-top,.mobile-modal>header,.mobile-nav) {
+  background:#fffefaee; border-color:var(--line); box-shadow:none; backdrop-filter:blur(16px);
+}
+.office-paper :is(h1,h2,.list-title h3,.metric b,.sales-period-totals b,.invoice-total b) {
+  font-family:var(--serif); letter-spacing:-.025em; font-weight:600;
+}
+.office-paper :is(.mobile-list>article,.product-mobile-grid>article,.metric,.sales-period,.top-products-panel,
+  .more-grid>button,.phone-module-links>button,.mobile-modal,.sales-paper,.dashboard-current-state,
+  .resolve-list>button,.client-detail-metrics>span,.commission-breakdown,.form-summary,.lot-manager,.quick-client-box) {
+  background:#fff; border:1px solid var(--line); border-radius:16px; box-shadow:none; color:var(--ink);
+}
+.office-paper :is(.mobile-list,.product-mobile-grid,.more-grid,.metric,.top-products-panel,.mobile-form,.mobile-page-head) :is(h2,h3,b,label) {color:var(--ink)}
+.office-paper :is(.mobile-form,.mobile-search,.invoice-period-controls,.cash-period-filter,.flow-search) :is(select,textarea,input:not([type=checkbox],[type=radio],[type=range])) {
+  background:#fff; color:var(--ink); border-color:#d9d6cc; border-radius:10px; font-family:var(--font-sans); accent-color:var(--r);
+}
+.office-paper :focus-visible {outline:2px solid #428259;outline-offset:2px}
+.office-paper :is(.primary,.mobile-page-head button,.mobile-form>button[type=submit],.sales-filter button.active,.cash-range-tabs button.active,.flow-greeting button):not(.danger,.cancel,.secondary,.trash-button) {
+  background:var(--r);color:white;border:0;border-radius:12px;box-shadow:none;
+}
+.office-paper :is(.cash-hero,.inventory-total-card) {background:#214b36;color:white;box-shadow:none;border-radius:16px}
+.office-paper :is(.avatar,.more-grid i,.top-products-panel article>b,.recent-flow .pagada) {background:#e5efe1;color:#285635}
+.office-paper .recent-flow .pendiente {background:#fae9de;color:#974623}
+.office-paper .top-products-panel article i em {background:#90b28a}
+.office-paper .mobile-modal-bg {background:#24282166;backdrop-filter:blur(4px)}
+.office-paper .mobile-modal {background:#faf9f5;border-radius:22px 22px 0 0}
+.office-paper .flow-greeting {display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;gap:4px 10px;margin:0 0 18px}
+.office-paper .flow-greeting h1 {font-size:clamp(26px,6vw,40px);margin:0;overflow-wrap:anywhere}
+.office-paper .flow-greeting p {font-size:14px;color:#69675e;margin:0;grid-column:1}
+.office-paper .flow-greeting small {grid-column:1/-1}
+.office-paper .flow-greeting button {grid-column:2;grid-row:1/3;align-self:center;padding:14px;font:600 14px var(--font-sans)}
+.office-paper .flow-greeting:has(small) button {grid-row:2/4}
+.office-paper .flow-actions {display:flex;flex-wrap:wrap;gap:7px;margin:0}
+.office-paper .flow-actions>button {flex:1 1 90px;min-height:48px;flex-direction:row;gap:6px;padding:8px;background:#e7efe3;border:none;border-radius:12px;color:#294c34;box-shadow:none}
+.office-paper .flow-actions .blue {background:#e4ecee;color:#33505c}
+.office-paper .flow-actions .amber {background:#f4e7da;color:#794226}
+.office-paper .flow-actions>button b {font:600 13px var(--font-sans);color:inherit}
+.office-paper .flow-actions>button i {background:none;color:inherit;width:21px;height:21px;margin:0;flex-shrink:0}
+.office-paper .flow-actions>button :is(em,span) {display:none}
+.office-paper .dashboard-period {margin:18px 0 12px;padding:0;border:0;background:none;display:block}
+.office-paper .dashboard-period>div:first-child {display:none}
+.office-paper :is(.dashboard-period,.sales-period) .invoice-period-controls {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));align-items:end;gap:10px;min-width:0;width:100%}
+.office-paper .invoice-period-controls :is(.invoice-date-pair,span) {grid-column:1/-1}
+.office-paper .invoice-period-controls label {font:500 13px var(--font-sans);color:#605f57;min-width:0}
+.office-paper .invoice-period-controls :is(select,input) {width:100%;min-width:0;max-width:100%;height:44px;padding:0 8px;font-size:14px}
+.office-paper .sales-paper {padding:clamp(14px,3vw,26px);font-size:14px;color:#625f57}
+.sales-paper :is(header,figure div) {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sales-paper h2 {font-size:clamp(19px,4vw,26px);color:#292824;margin:0}
+.sales-paper strong {display:block;font:600 clamp(26px,7vw,46px)/1.2 var(--serif);color:#24251f;letter-spacing:-.035em;margin:8px 0;overflow-wrap:anywhere}
+.sales-paper figure {margin:18px 0 0;font-size:12px}
+.sales-paper svg {width:100%;height:clamp(94px,23vw,190px);display:block}
+.sales-paper .sales-split {display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+.sales-paper .sales-split div:before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#408047;margin-right:6px}
+.sales-paper .sales-split div+div:before {background:#bb603e}
+.sales-paper .sales-split b,.office-paper .dashboard-current-state b {display:block;font:600 clamp(16px,4.3vw,24px) var(--serif);color:var(--ink);overflow-wrap:anywhere;margin-top:4px}
+.office-paper .dashboard-current-state {margin:10px 0 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:6px;padding:12px}
+.office-paper .dashboard-current-state>span {border:0;padding:0;display:block;min-width:0}
+.office-paper .dashboard-current-state small {font:500 12px var(--font-sans);color:#65635a}
+.office-paper .dashboard-current-state b {font-size:clamp(15px,3vw,21px)}
+.office-paper .mobile-nav button.active {color:var(--r);background:#e8f0e5;border-radius:14px;box-shadow:none}
+.office-paper .mobile-nav button.active i {background:none;color:inherit}
+@media (min-width:1100px) {
+  .office-paper .mobile-nav[class] {background:#193a2c;box-shadow:none}
+  .office-paper .mobile-nav button.active {background:#dcebd8;color:#173e28}
+  .office-paper .mobile-modal {border-radius:22px}
+}
+@media (max-width:390px) {
+  .office-paper .flow-greeting button {padding:12px 8px;font-size:13px}
+  .office-paper .dashboard-period .invoice-period-controls {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+.office-paper .top-products-panel>header small {color:var(--r);font-size:10px}
+.office-paper .top-products-panel h2 {font-size:clamp(20px,4vw,26px)}
+.office-paper .top-products-panel>header>span {font-size:12px}
+.office-paper .sales-paper .sales-split>div {min-width:0}
+.office-paper .sales-paper header span {flex-shrink:0}

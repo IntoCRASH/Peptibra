@@ -299,7 +299,7 @@ export default function MobileOffice({
     </div>
   );
   return (
-    <main className="mobile-office">
+    <main className="mobile-office office-paper">
       <header className="mobile-top">
         <div className="mobile-logo">
           <Image
@@ -470,6 +470,21 @@ export default function MobileOffice({
   );
 
   function Home() {
+    const daily = new Map<string, number>();
+    for (const invoice of periodInvoices) {
+      const day = rowDate(invoice);
+      if (day) daily.set(day, (daily.get(day) || 0) + saleAmount(invoice, "total"));
+    }
+    const days = Array.from(daily.keys()).sort();
+    let running = 0;
+    const totals = days.map(day => (running += daily.get(day) || 0));
+    const peak = totals.reduce((max, value) => Math.max(max, value), 1);
+    const first = Date.parse(days[0] || today);
+    const duration = Date.parse(days[days.length - 1] || today) - first;
+    const curve = totals.map((value, index) => {
+      const x = duration > 0 ? (Date.parse(days[index]) - first) / duration * 320 : 320;
+      return (index ? "L" : "M") + x + "," + (84 - value / peak * 78).toFixed(2);
+    }).join(" ");
     const periodInvoiceIds = new Set(periodInvoices.map(invoice => Number(invoice.id))),
       periodItems = invoiceItems.filter(item => periodInvoiceIds.has(Number(item.invoice_id))),
       periodUnits = periodItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
@@ -501,17 +516,11 @@ export default function MobileOffice({
       <>
         <div className="flow-greeting">
           {isSeller && <small>MI ESPACIO</small>}
-          <h1>¿Qué quieres hacer?</h1>
-          <p>Elige una acción y te llevamos directo.</p>
+          <h1>Hola, {userName.trim().split(/\s+/)[0]}</h1>
+          <p>{new Date(today + "T12:00:00").toLocaleDateString("es-DO", { weekday:"long", day:"numeric", month:"long" })}</p>
+          <button type="button" onClick={() => { setSelected(null); setModal("Nueva factura"); }}>＋ Nueva factura</button>
         </div>
         <div className={`flow-actions ${!isAdmin ? "seller" : ""}`}>
-          <FlowAction
-            icon="cart"
-            title="Vender"
-            hint="Crear una factura"
-            tone="rose"
-            action={() => { setSelected(null); setModal("Nueva factura"); }}
-          />
           {isAdmin ? (
             <>
               <FlowAction
@@ -552,13 +561,27 @@ export default function MobileOffice({
           </div>
           {periodControls}
         </section>
-        <div className={`flow-strip ${!isAdmin ? "team" : ""}`}>
-          <Card label={isAdmin ? "Ventas del período" : "Mis ventas del período"} value={salesMoney(periodTotal)} tone="green" />
-          <Card label="Cobrado de esas facturas" value={salesMoney(periodPaid)} tone="blue" />
-          <Card label="Por cobrar del período" value={salesMoney(periodPending)} tone="amber" />
-          <Card label={isAdmin ? "Unidades del período" : "Mis unidades del período"} value={String(periodUnits)} tone="rose" />
-        </div>
+        <section className="sales-paper">
+          <header><h2>{isAdmin ? "Ventas del período" : "Mis ventas del período"}</h2><span>{periodInvoices.length} {periodInvoices.length === 1 ? "factura" : "facturas"}</span></header>
+          <strong>{salesMoney(periodTotal)}</strong>
+          {days.length > 1 && (
+            <figure>
+              <figcaption>Ventas acumuladas</figcaption>
+              <svg viewBox="0 0 320 90" preserveAspectRatio="none" role="img" aria-label={"Ventas acumuladas al cierre: " + salesMoney(periodTotal)}>
+                <path d="M0 6H320 M0 32H320 M0 58H320 M0 84H320" stroke="#e7e7de" />
+                <path d={curve + " L320 84 L0 84 Z"} fill="#90b790" opacity=".17" />
+                <path d={curve} fill="none" stroke="#28603c" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+              </svg>
+              <div><span>{dateLabel(days[0])}</span><span>{dateLabel(days[days.length-1])}</span></div>
+            </figure>
+          )}
+          <div className="sales-split">
+            <div>Cobrado<b>{salesMoney(periodPaid)}</b></div>
+            <div>Por cobrar<b>{salesMoney(periodPending)}</b></div>
+          </div>
+        </section>
         <div className="dashboard-current-state">
+          <span><small>{isAdmin ? "Unidades vendidas" : "Mis unidades"}</small><b>{periodUnits}</b></span>
           <span><small>Caja actual</small><b>{money(allAccounts ? cashTotal : scopedCash.reduce((sum, row) => sum + (row.type === "Ingreso" ? 1 : row.type === "Egreso" ? -1 : 0) * Number(row.amount || 0), 0))}</b></span>
           <span><small>Inventario actual</small><b>{products.reduce((sum, product) => sum + stock(product.id), 0)} unidades</b></span>
           {!isAdmin && <span><small>Mis comisiones acumuladas</small><b>{money(access.commissionTotal)}</b></span>}
