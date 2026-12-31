@@ -34,6 +34,113 @@ const invoicePeriods = {
   all: "Todo el historial",
 } as const;
 type InvoicePeriod = keyof typeof invoicePeriods;
+const dayMsChart = 86400000;
+const isoChartDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+function salesBuckets(period: InvoicePeriod, month: string, from: string, to: string, today: string,
+  entries: [string, number][]) {
+  const daily = new Map<string, number>();
+  for (const [date, amount] of entries) {
+    if (Number.isFinite(Date.parse(date))) daily.set(date, (daily.get(date) || 0) + amount);
+  }
+  if (period === "all") {
+    const dates = Array.from(daily.keys()).sort();
+    from = (dates[0] || today).slice(0, 7) + "-01";
+    to = dates.length && dates[dates.length - 1] > today ? dates[dates.length - 1] : today;
+  } else if (period === "month") {
+    from = month + "-01";
+    const end = new Date(from);
+    end.setUTCMonth(end.getUTCMonth() + 1, 0);
+    to = today.startsWith(month + "-") ? today : isoChartDay(end.getTime());
+  }
+  const span = (Date.parse(to) - Date.parse(from)) / dayMsChart + 1;
+  const unit = period === "month" || (period === "custom" && span <= 31) ? "día"
+    : period === "quarter" || (period === "custom" && span <= 93) ? "semana" : "mes";
+  const bins: {start:string; end:string; amount:number; total:number; partial:boolean}[] = [];
+  let sum = 0;
+  const amounts = new Map<string,number>();
+  const key = (date:string) => {
+    if (unit === "mes") return date.slice(0,7);
+    if (unit === "día") return date;
+    return isoChartDay(Date.parse(date) - (new Date(date).getUTCDay()+6)%7 * dayMsChart);
+  };
+  for (const [date,value] of daily) {
+    if (date >= from && date <= to) amounts.set(key(date), (amounts.get(key(date)) || 0) + value);
+  }
+  for (let t = Date.parse(from); t <= Date.parse(to);) {
+    const start = isoChartDay(t);
+    const date = new Date(t);
+    let next = t + dayMsChart;
+    if (unit === "mes") next = date.setUTCMonth(date.getUTCMonth()+1, 1);
+    if (unit === "semana") next = t + (7 - (date.getUTCDay()+6)%7) * dayMsChart;
+    const end = isoChartDay(Math.min(next - dayMsChart, Date.parse(to)));
+    const partial = (unit === "mes" && !start.endsWith("-01")) || (unit === "semana" && key(start) !== start) || next-dayMsChart > Date.parse(to);
+    const amount = amounts.get(key(start)) || 0;
+    sum += amount;
+    bins.push({start,end,amount,total:sum,partial});
+    t = next;
+  }
+  return {unit,bins};
+}
+
+function SalesChart({series,format}: {series:ReturnType<typeof salesBuckets>;format:(n:number)=>string}) {
+  const [cumulative,setCumulative] = useState(false);
+  const [selected,setSelected] = useState("");
+  const {unit,bins} = series;
+  const rail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (rail.current) rail.current.scrollLeft = rail.current.scrollWidth;
+  }, [bins.length]);
+  if (!bins.length) return null;
+  const index = bins.findIndex(bin=>bin.start===selected);
+  const active = index < 0 ? bins.length-1 : index;
+  const value = (i:number) => cumulative ? bins[i].total : bins[i].amount;
+  const high = bins.reduce((v,_,i)=>Math.max(v,value(i)),0);
+  const low = bins.reduce((v,_,i)=>Math.min(v,value(i)),0);
+  const scale = high-low || 1;
+  const label = (i:number,short=false) => {
+    const {start,end} = bins[i];
+    const fmt = (day:string) => new Date(day).toLocaleDateString("es-DO", {
+      timeZone:"UTC", month:"short", day:unit==="mes"?undefined:"numeric",
+      year:short?undefined:"numeric"
+    });
+    if(short && unit==="mes" && bins.length>12) return fmt(start)+" "+start.slice(2,4);
+    if(short && unit==="día") return start.slice(-2);
+    if(short && unit==="semana") return start.slice(8)+"/"+start.slice(5,7);
+    return fmt(start) + (!short && unit==="semana" ? " – "+fmt(end) : "");
+  };
+  const current = bins[active];
+  const previous = bins[active-1];
+  const change = previous && previous.amount>0 ? (current.amount-previous.amount)/previous.amount*100 : null;
+  const comparison = unit==="día"?"día anterior":unit==="semana"?"semana anterior":"mes anterior";
+  return (
+    <section className="office-trend" aria-label="Evolución de ventas">
+      <div className="trend-tabs">
+        <button type="button" aria-pressed={!cumulative} onClick={()=>setCumulative(false)}>Ventas por {unit}</button>
+        <button type="button" aria-pressed={cumulative} onClick={()=>setCumulative(true)}>Acumuladas</button>
+      </div>
+      <div className="trend-detail" aria-live="polite">
+        <span>{label(active)}{current.partial ? " · parcial" : ""}</span>
+        <b>{format(value(active))}</b>
+        {!cumulative && <small data-down={change!==null && change<0}>
+          {!previous ? "Inicio del período" : change===null ? "Sin base comparable" :
+            (change>0?"+":"")+change.toFixed(1)+" % vs. "+comparison+(previous.partial?" (parcial)":"")}
+        </small>}
+        {cumulative && <small>Acumulado hasta el {current.end.split("-").reverse().join("/")}</small>}
+      </div>
+      <div className="trend-bars" ref={rail}>
+        {bins.map((bin,i)=>
+          <button key={bin.start} type="button" aria-pressed={active===i}
+            aria-label={label(i)+": "+format(value(i))} onClick={()=>setSelected(bin.start)}>
+            <span><i style={{height:Math.abs(value(i))/scale*100+"%",bottom:(Math.min(0,value(i))-low)/scale*100+"%",minHeight:value(i)?2:0}} /></span>
+            {label(i,true)}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
 const previousMonthStart = (today: string, months: number) => {
   const [year, month] = today.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1 - months, 1)).toISOString().slice(0, 10);
@@ -504,21 +611,8 @@ export default function MobileOffice({
   );
 
   function Home() {
-    const daily = new Map<string, number>();
-    for (const invoice of periodInvoices) {
-      const day = rowDate(invoice);
-      if (day) daily.set(day, (daily.get(day) || 0) + saleAmount(invoice, "total"));
-    }
-    const days = Array.from(daily.keys()).sort();
-    let running = 0;
-    const totals = days.map(day => (running += daily.get(day) || 0));
-    const peak = totals.reduce((max, value) => Math.max(max, value), 1);
-    const first = Date.parse(days[0] || today);
-    const duration = Date.parse(days[days.length - 1] || today) - first;
-    const curve = totals.map((value, index) => {
-      const x = duration > 0 ? (Date.parse(days[index]) - first) / duration * 320 : 320;
-      return (index ? "L" : "M") + x + "," + (84 - value / peak * 78).toFixed(2);
-    }).join(" ");
+    const series = salesBuckets(invoicePeriod,reportMonth,rangeStart,rangeEnd,today,
+      periodInvoices.map(invoice => [rowDate(invoice),saleAmount(invoice,"total")] as [string,number]));
     const periodInvoiceIds = new Set(periodInvoices.map(invoice => Number(invoice.id))),
       periodItems = invoiceItems.filter(item => periodInvoiceIds.has(Number(item.invoice_id))),
       periodUnits = periodItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
@@ -598,17 +692,7 @@ export default function MobileOffice({
         <section className="sales-paper">
           <header><h2>{isAdmin ? "Ventas del período" : "Mis ventas del período"}</h2><span>{periodInvoices.length} {periodInvoices.length === 1 ? "factura" : "facturas"}</span></header>
           <strong>{salesMoney(periodTotal)}</strong>
-          {days.length > 1 && (
-            <figure>
-              <figcaption>Ventas acumuladas</figcaption>
-              <svg viewBox="0 0 320 90" preserveAspectRatio="none" role="img" aria-label={"Ventas acumuladas al cierre: " + salesMoney(periodTotal)}>
-                <path d="M0 6H320 M0 32H320 M0 58H320 M0 84H320" stroke="#e7e7de" />
-                <path d={curve + " L320 84 L0 84 Z"} fill="#90b790" opacity=".17" />
-                <path d={curve} fill="none" stroke="#28603c" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-              </svg>
-              <div><span>{dateLabel(days[0])}</span><span>{dateLabel(days[days.length-1])}</span></div>
-            </figure>
-          )}
+          {!invalidRange && <SalesChart series={series} format={salesMoney} />}
           <div className="sales-split">
             <div>Cobrado<b>{salesMoney(periodPaid)}</b></div>
             <div>Por cobrar<b>{salesMoney(periodPending)}</b></div>
