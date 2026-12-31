@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- Inventory images are user-managed remote assets. */
 "use client";
-import { House, ShoppingBag, Package, ClipboardList, Wallet, Ellipsis, Users, Award, HandCoins, Boxes, Receipt, Tags, UsersRound, Truck, Gift, History, Settings, Bell, Trash2, CircleCheck, FlaskConical, Search, X, Plus, Minus, ArrowUp, ArrowDown, ChevronRight, GripVertical, BookOpen, Printer } from "lucide-react";
+import { House, ShoppingBag, Package, ClipboardList, Wallet, Ellipsis, Users, Award, HandCoins, Boxes, Receipt, Tags, UsersRound, Truck, Gift, History, Settings, Bell, Trash2, CircleCheck, FlaskConical, Search, X, Plus, Minus, ArrowUp, ArrowDown, ChevronRight, GripVertical, BookOpen, Printer, MessageCircle } from "lucide-react";
 import Image from "next/image";
 import "./mobile-enhancements.css";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -154,6 +154,16 @@ const isInvoicePending = (invoice: Row) => {
   const status = String(invoice.status || "").trim().toLocaleLowerCase("es");
   return Number(invoice.balance || 0) > 0.005 && !["pagada", "cancelada", "anulada", "eliminada"].includes(status);
 };
+function reminderPhone(raw: unknown) {
+  const input = String(raw ?? "").trim();
+  if (!/^\+?[\d ().-]+$/.test(input)) return "";
+  const international = /^(?:\+|00)/.test(input);
+  const digits = input.replace(/\D/g, "").replace(/^00/, "");
+  if (/^(?:809|829|849)[2-9]\d{6}$/.test(digits) && !international && digits.length === 10) return "1" + digits;
+  if (/^1[2-9]\d{2}[2-9]\d{6}$/.test(digits)) return digits;
+  return (international || digits.length > 10) && /^[2-9]\d{7,14}$/.test(digits) ? digits : "";
+}
+
 const officeIcons = {
   home: House,
   cart: ShoppingBag,
@@ -416,6 +426,34 @@ export default function MobileOffice({
     const balance = Number(invoice.paid || 0) === 0 && Number(invoice.balance) === Number(invoice.total)
       ? total : pesos(Number(invoice.balance || 0));
     return field === "balance" ? balance : total - balance;
+  }
+  const reminderClients = new Map(clients.map(client => [String(client.id), client] as const));
+  function paymentReminder(invoice: Row, detail = false) {
+    if (!isInvoicePending(invoice) || !invoice.client_id) return null;
+    const client = reminderClients.get(String(invoice.client_id));
+    const phone = reminderPhone(client?.phone);
+    const balance = saleAmount(invoice, "balance");
+    if (!phone || !Number.isFinite(balance) || balance <= 0) return null;
+    const name = String(client?.first_name || "").trim().split(/\s+/)[0];
+    const number = String(invoice.number || "").trim();
+    const message = [
+      name ? `¡Hola, ${name}! 😊` : "¡Hola! 😊",
+      `Te saludamos de Peptibra. Queríamos recordarte que tienes un saldo pendiente de ${salesMoney(balance)}${number ? " en la factura " + number : ""}.`,
+      "Si ya realizaste el pago, puedes ignorar este mensaje. Si tienes alguna pregunta, con gusto te ayudamos. ¡Muchas gracias!"
+    ].join("\n\n");
+    return (
+      <button type="button" className="payment-reminder"
+        aria-label={`Recordar pago por WhatsApp, factura ${number}`}
+        onClick={event => {
+          event.stopPropagation();
+          if (window.confirm(`¿Abrir WhatsApp para +${phone}?\n\n${message}\n\nPodrás editar el mensaje antes de enviarlo.`)) {
+            window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+          }
+        }}>
+        <MessageCircle size={17} strokeWidth={1.8} aria-hidden="true" />
+        {detail ? "Recordar pago por WhatsApp" : "WhatsApp"}
+      </button>
+    );
   }
   const periodTotal = periodInvoices.reduce((sum, invoice) => sum + saleAmount(invoice, "total"), 0);
   const periodPaid = periodInvoices.reduce((sum, invoice) => sum + saleAmount(invoice, "paid"), 0);
@@ -876,6 +914,7 @@ export default function MobileOffice({
                 <em className={String(i.status).toLowerCase()}>
                   {String(i.status)}
                 </em>
+                {paymentReminder(i)}
               </div>
             </article>
           ))}
@@ -2395,6 +2434,7 @@ export default function MobileOffice({
             ))}
           </div>
         )}
+        {paymentReminder(invoice, true)}
         <div className="invoice-actions">
           <button
             onClick={() =>

@@ -650,3 +650,15 @@ body:has(.office-paper,.settings-mobile-page) {background:#f7f6f2}
 .office-paper .trash-button:hover {background:#87401e!important;color:white!important}
 .office-paper .mobile-form :is(label,button) {font-weight:550}
 .office-paper .mobile-form :is(input,textarea,select) {font-size:16px}
+
+.office-paper button.payment-reminder {
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  min-height:42px;padding:7px 9px;border:1px solid #c8ddc7;border-radius:12px;
+  background:#edf6eb;color:#205938;font:600 13px var(--font-sans);cursor:pointer;
+}
+.office-paper .mobile-list .right button.payment-reminder {
+  display:flex;margin:6px 0 0 auto;font-size:12px;padding-inline:6px;
+}
+.office-paper .mobile-modal button.payment-reminder {width:100%;margin:12px 0}
+.office-paper button.payment-reminder:hover {background:#daedd8}
+.office-paper button.payment-reminder svg {flex:none}
